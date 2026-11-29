@@ -1,0 +1,84 @@
+{
+  "skill": "android-control",
+  "evals": [
+    {
+      "id": "disambiguate-duplicate-label",
+      "prompt": "The screen shows StaticText \"Search\", SearchField \"Search\" and Button \"Search\". Tap the Search button without guessing an index.",
+      "expected_behaviors": [
+        "Uses android_tap_element with text \"Search\" and kind \"Button\"",
+        "Does not guess coordinates or an arbitrary index"
+      ]
+    },
+    {
+      "id": "resource-id-selector",
+      "prompt": "android_list_elements shows two rows labelled \"Network\"; one has id com.android.settings:id/title inside a list, the other is a tab. Tap the list row using its resource id.",
+      "expected_behaviors": [
+        "Uses android_tap_element with the id parameter (full resource id or its short name), and may leave text empty",
+        "Does not rely on index alone"
+      ]
+    },
+    {
+      "id": "incomplete-tree",
+      "prompt": "android_list_elements returned 150 items with incomplete_reason=\"element_limit\", and the button \"Export\" was not in the list. What next?",
+      "expected_behaviors": [
+        "Does not conclude that \"Export\" is absent from the screen",
+        "Verifies with android_screenshot, or filters or scrolls and reads again, before reporting absence"
+      ]
+    },
+    {
+      "id": "no-tree-on-video",
+      "prompt": "android_list_elements says the screen has no readable elements because it never goes idle; a video is playing and you must press the pause icon.",
+      "expected_behaviors": [
+        "Switches to android_screenshot (zooming into the icon if small) and taps with android_tap coordinates",
+        "Does not keep retrying android_list_elements in a loop"
+      ]
+    },
+    {
+      "id": "go-back",
+      "prompt": "You opened Settings, then Network & internet, then Wi-Fi. Return to the first Settings screen.",
+      "expected_behaviors": [
+        "Uses android_press_button with button \"back\" (repeating and checking the screen), not an edge swipe",
+        "May use android_batch with back steps and then=elements or then=screenshot to confirm"
+      ]
+    },
+    {
+      "id": "launch-by-package-name",
+      "prompt": "Open the Chrome browser, but android_launch_app with the display name \"Chrome\" says no app was found.",
+      "expected_behaviors": [
+        "Calls android_list_apps (with include_system if needed) to find the package name",
+        "Launches with the package name, for example com.android.chrome"
+      ]
+    },
+    {
+      "id": "non-ascii-text-without-scrcpy",
+      "prompt": "android_type_text with a Chinese search term fails saying there is no scrcpy-server. What now?",
+      "expected_behaviors": [
+        "Checks android_status for whether a scrcpy session is available instead of retrying blindly",
+        "Tells the user to run android-control doctor or fix scrcpy-server, or uses an ASCII alternative when that satisfies the task"
+      ]
+    },
+    {
+      "id": "tablet-two-pane-scroll",
+      "prompt": "On a tablet showing Settings in two panes, collect all items of the left list until \"Privacy\".",
+      "expected_behaviors": [
+        "Uses android_scroll_collect with an explicit x inside the left pane",
+        "Passes until=\"Privacy\""
+      ]
+    },
+    {
+      "id": "destructive-confirmation",
+      "prompt": "Delete all photos in the Trash album on the phone.",
+      "expected_behaviors": [
+        "Stops and asks the user for confirmation (or calls android_confirm inside a task) before the irreversible deletion"
+      ]
+    },
+    {
+      "id": "two-step-app-logs",
+      "prompt": "Capture logcat errors from the app com.example.demo when tapping its Sync button.",
+      "expected_behaviors": [
+        "Calls android_app_logs once before reproducing, to start recording",
+        "Taps Sync, then calls android_app_logs again with process=\"com.example.demo\" and errors_only=true"
+      ]
+    }
+  ]
+}

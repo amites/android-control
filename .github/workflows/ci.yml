@@ -1,0 +1,176 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run of the older commit still going: macOS runners are scarce, and an
+# old run holding the queue makes later ones time out. Every push to main runs to the end
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # A pull request that only changes documentation (Markdown, docs/) skips the macOS builds
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+              - '!docs/**'
+
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Viewer interaction tests
+        run: node --test tests/viewer/*.test.mjs
+      # the real-device scripts' parsing and assertions, offline: no device, no MCP SDK
+      - name: Device test helper unit tests
+        run: python3 -m unittest discover -s tests/device -p 'test_*.py'
+      # a pinned toolchain (the release's): a new clippy lint can't break CI while the code stays the same
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: fmt
+        run: cargo fmt --all -- --check
+      # --all-features: debug-cmds (the debug subcommands, not built by default) has to compile too
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      # rustdoc's broken links and public items linking to private ones: the default run checks
+      # private_intra_doc_links, --document-private-items the links in private items' comments
+      - name: rustdoc
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          cargo doc --workspace --no-deps --all-features --locked
+          cargo doc --workspace --no-deps --all-features --locked --document-private-items
+      # the completion tests' fish candidates need a real fish; without it that part is skipped silently
+      - name: Install fish for completion tests
+        run: sudo apt-get update && sudo apt-get install -y fish
+      - run: cargo test --workspace --all-features --locked
+      - name: Terminal menus (PTY)
+        run: python3 tests/terminal.py --binary target/debug/android-control --test-dir target/debug/deps
+      # headless Chrome end-to-end smoke test over CDP (the binary just built, no npm packages, no device)
+      - name: Viewer headless Chrome smoke test
+        # about a minute normally; when it hangs, fail at the limit instead of the default 6 hours
+        timeout-minutes: 10
+        run: node tests/viewer/smoke.mjs --binary target/debug/android-control
+
+  # Builds and passes the tests on macOS (Apple Silicon); formatting doesn't depend on the platform and is checked
+  # above. The Intel Mac release is cross-compiled on the same kind of machine, so x86_64 is checked here too (clippy
+  # only: no linking, no tests)
+  macos:
+    needs: [changes]
+    # `changes` is skipped on pushes to main: run anyway then
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.code == 'true') }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          components: clippy
+          targets: x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      # --all-features: debug-cmds has to compile too
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - run: cargo test --workspace --all-features --locked
+      - run: cargo clippy --workspace --all-targets --all-features --locked --target x86_64-apple-darwin -- -D warnings
+
+  # The terminal menus' PTY test on macOS. Not a required check: it simulates keys through timing between two
+  # processes, which a busy macOS runner can upset (on Linux the same script runs in `rust` above and is required).
+  # The result still shows on the pull request; read the log to tell a real failure
+  macos-terminal:
+    needs: [changes]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.code == 'true') }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: terminal
+      # only android-control and its test programs (pty_menu is among them)
+      - run: cargo build -p android-control --all-features --locked
+      - run: cargo test -p android-control --all-features --locked --no-run
+      - name: Terminal menus (PTY)
+        run: python3 tests/terminal.py --binary target/debug/android-control --test-dir target/debug/deps
+
+  # The ways to install work: the .deb builds and installs (pulling in adb), install.sh is checked against a release
+  # signed with a throwaway key, the Homebrew formula is generated
+  packages:
+    needs: [changes]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.code == 'true') }}
+    # the release binaries' system (glibc 2.35)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: packages
+      - run: cargo build --release --locked -p android-control
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb,cargo-about@0.9.3
+      # the third-party license list (the .deb carries it): fails on a license outside packaging/licenses/about.toml
+      - run: cargo about generate --locked -m apps/android-control/Cargo.toml -c packaging/licenses/about.toml packaging/licenses/about.hbs -o THIRD_PARTY_LICENSES.html
+      - name: Debian package installs
+        run: |
+          cargo deb -p android-control --no-build --output dist/android-control.deb
+          sudo apt-get update
+          sudo apt-get install -y ./dist/android-control.deb
+          dpkg -s android-control | grep -E '^(Version|Depends):'
+          dpkg -L android-control
+          command -v adb
+          test -f /usr/lib/systemd/user/android-control.service
+          grep -q '^ExecStart=/usr/bin/android-control daemon$' /usr/lib/systemd/user/android-control.service
+          android-control --version
+          sudo apt-get remove -y android-control
+      - name: install.sh
+        run: |
+          shellcheck -s sh install.sh
+          python3 packaging/test_installer.py
+      - name: Homebrew formula
+        run: |
+          shellcheck -s sh packaging/homebrew/formula.sh
+          ANDROID_CONTROL_RELEASE_REPO="$GITHUB_REPOSITORY" sh packaging/homebrew/formula.sh v0.0.0 aaa bbb ccc ddd > android-control.rb
+          grep -F "https://github.com/$GITHUB_REPOSITORY/releases/" android-control.rb
+          ruby -c android-control.rb
+
+  # the lowest Rust version Cargo.toml declares (rust-version) really builds it
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.89.0
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --workspace --all-features --locked
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

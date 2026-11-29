@@ -1,0 +1,22 @@
+# systemd user service installed by the android-control .deb package (/usr/lib/systemd/user/).
+# Each user turns it on for themselves:
+#   systemctl --user enable --now android-control
+#   sudo loginctl enable-linger "$USER"     # also start at boot without logging in
+# Settings: ~/.config/android-control/env (same format as /usr/share/doc/android-control/env.example).
+
+[Unit]
+Description=android-control daemon (Android over adb, MCP)
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/android-control daemon
+EnvironmentFile=-%h/.config/android-control/env
+# memory freed after screenshots goes back to the system
+Environment=MALLOC_ARENA_MAX=2
+Restart=on-failure
+RestartSec=10
+# on stop it ends the phone's scrcpy session first
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target

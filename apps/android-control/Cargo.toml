@@ -1,0 +1,77 @@
+[package]
+name = "android-control"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "android-control: the command-line entry point, daemon, MCP server and control page"
+
+[dependencies]
+actl-l10n.workspace = true
+actl-daemon.workspace = true
+actl-device.workspace = true
+actl-mcp.workspace = true
+clap = { workspace = true, features = ["string"] }
+clap_complete.workspace = true
+console.workspace = true
+termion.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+rustls.workspace = true
+tokio-rustls.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
+http-body.workspace = true
+tokio-util.workspace = true
+bytes.workspace = true
+rcgen.workspace = true
+reqwest = { workspace = true, features = ["json"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+plist.workspace = true
+semver = "=1.0.28"
+tempfile = "=3.27.0"
+chrono = { version = "=0.4.45", default-features = false, features = ["std"] }
+flate2 = "=1.1.11"
+ring = "=0.17.14"
+tar = { version = "=0.4.46", default-features = false }
+uuid.workspace = true
+libc.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[features]
+# `android-control debug …`: real-device diagnostics straight through adb (not through the daemon), for
+# development, not built by default:
+#   cargo build --features debug-cmds
+debug-cmds = []
+
+# `cargo deb -p android-control` (release workflow): the Debian/Ubuntu package
+[package.metadata.deb]
+name = "android-control"
+maintainer = "android-control maintainers"
+copyright = "android-control contributors; based on iphone-control by Derrors (MIT)"
+license-file = ["../../LICENSE", "0"]
+extended-description = """\
+Lets an AI agent operate a real Android phone over USB debugging: a long-running daemon owns the phone (adb, \
+scrcpy-server) and exposes it to Claude Code or any MCP client, plus a control page in the browser that \
+hands tasks to a local Claude Code or Codex. Runs as a systemd user service; see /usr/share/doc/android-control."""
+section = "utils"
+priority = "optional"
+# the adb server the daemon talks to (Debian/Ubuntu package `adb`; `android-sdk-platform-tools` on older releases)
+depends = "$auto, adb | android-sdk-platform-tools"
+maintainer-scripts = "../../deploy/deb"
+assets = [
+  ["target/release/android-control", "usr/bin/", "755"],
+  ["../../deploy/deb/android-control.service", "usr/lib/systemd/user/", "644"],
+  ["../../packaging/env.example", "usr/share/doc/android-control/env.example", "644"],
+  ["../../THIRD_PARTY_LICENSES.html", "usr/share/doc/android-control/", "644"],
+  ["../../README.md", "usr/share/doc/android-control/", "644"],
+  ["../../THIRD_PARTY.md", "usr/share/doc/android-control/", "644"],
+]

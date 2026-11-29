@@ -1,0 +1,75 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/actl-ui",
+    "crates/actl-device",
+    "crates/actl-protocol",
+    "crates/actl-l10n",
+    "crates/actl-unlock",
+    "crates/actl-daemon",
+    "crates/actl-mcp",
+    "apps/android-control",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+# uuid 1.29 requires 1.89 (rmcp 3.10, rcgen 0.14 and sha2 0.11 require 1.88)
+rust-version = "1.89"
+license = "MIT"
+publish = false
+repository = ""
+homepage = ""
+
+[workspace.dependencies]
+# transport-streamable-http-server: the viewer's /mcp (MCP over HTTP)
+rmcp = { version = "=3.11.0", features = ["server", "transport-io", "transport-streamable-http-server"] }
+http = "=1.5.0"
+http-body-util = "=0.1.5"
+# the viewer's HTTP/1.1 server (already in the tree through reqwest and rmcp)
+hyper = { version = "=1.13.0", default-features = false, features = ["server", "http1"] }
+hyper-util = { version = "=0.1.21", default-features = false, features = ["tokio"] }
+http-body = "=1.1.0"
+tokio-util = { version = "=0.7.20", default-features = false }
+bytes = "=1.12.2"
+tokio = { version = "=1.54.1", features = ["full"] }
+# rustls-no-provider: aws-lc-rs (C code, slow to build, large) is not compiled in; ring is installed as the default
+# provider explicitly at the entry points
+reqwest = { version = "=0.13.5", default-features = false, features = ["form", "rustls-no-provider"] }
+rustls = { version = "=0.23.46", default-features = false, features = ["ring"] }
+# The viewer's HTTPS (viewer --lan): both are in the tree already (through reqwest), likewise ring only
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring"] }
+rcgen = { version = "=0.14.10", default-features = false, features = ["ring", "pem"] }
+quick-xml = "=0.42.0"
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg"] }
+clap = { version = "=4.6.10", features = ["derive", "env"] }
+clap_complete = "=4.6.12"
+console = "=0.16.6"
+termion = "=4.0.6"
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+thiserror = "=2.0.21"
+tracing = "=0.1.44"
+tracing-subscriber = { version = "=0.3.23", features = ["env-filter"] }
+base64 = "=0.23.1"
+anyhow = "=1.0.105"
+plist = "=1.10.4"
+uuid = { version = "=1.29.3", features = ["v4"] }
+libc = "=0.2.191"
+sha2 = "=0.11.2"
+# actl-device: Chrome DevTools over an adb stream (`client_async`, no TLS, no connect helper)
+tokio-tungstenite = { version = "=0.27.0", default-features = false, features = ["handshake"] }
+futures-util = { version = "=0.3.34", default-features = false, features = ["sink"] }
+
+actl-ui = { path = "crates/actl-ui" }
+actl-device = { path = "crates/actl-device" }
+actl-protocol = { path = "crates/actl-protocol" }
+actl-l10n = { path = "crates/actl-l10n" }
+actl-unlock = { path = "crates/actl-unlock" }
+actl-daemon = { path = "crates/actl-daemon" }
+actl-mcp = { path = "crates/actl-mcp" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

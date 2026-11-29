@@ -1,0 +1,32 @@
+[package]
+name = "actl-device"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "设备层：adb 协议、截图、输入、App、日志、scrcpy 视频和控制"
+
+[dependencies]
+actl-ui.workspace = true
+actl-l10n.workspace = true
+tokio.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+# DevTools of Chrome / WebViews over an adb `localabstract:` stream (no TLS, no connect helper: `client_async`)
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+
+[features]
+# the in-process fake adb server (`adb::fake`, `adb::with_server`) for other crates' tests
+test-support = []
+
+[dev-dependencies]
+# the scrcpy-server download test talks plain HTTP to a local fake, but reqwest's client still wants a provider
+rustls.workspace = true

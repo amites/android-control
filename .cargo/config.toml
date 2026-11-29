@@ -1,0 +1,5 @@
+# Lowest macOS the binaries run on, for every build (from source, CI, release). Rust's own default is 11.0 on Apple
+# Silicon but 10.12 on Intel; pinning it keeps both builds alike (the release workflow checks `minos 11.0`).
+# Ignored on other systems.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "11.0"

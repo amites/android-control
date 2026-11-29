@@ -1,0 +1,21 @@
+# Dependencies are pinned to exact versions on purpose (docs/decisions.md D9): every upgrade arrives as its
+# own pull request and has to pass CI; device-facing ones (rmcp, tokio) also need a real-phone test.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+        exclude-patterns: [rmcp, tokio, quick-xml]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # this action's version is the Rust toolchain's: @1.99.1 for development and CI, @1.89.0 the MSRV
+      # (rust-version); both pinned on purpose and upgraded by hand
+      - dependency-name: dtolnay/rust-toolchain

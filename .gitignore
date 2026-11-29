@@ -1,0 +1,21 @@
+/target
+**/*.rs.bk
+# core dumps from crashed test processes (a stack overflow, say), left in each package's root: tens of MB, and they
+# may hold data from memory
+/crates/*/core
+/apps/*/core
+core.[0-9]*
+# runtime data and secrets never go into the repository
+/data/
+/secrets/
+*.pem
+*.apk
+.env
+# tests/device/run.py's virtual environment and real-device screenshots (which may show personal information)
+.venv/
+shots/
+THIRD_PARTY_LICENSES.html
+
+# Python release tooling
+/packaging/__pycache__/
+/tests/device/__pycache__/

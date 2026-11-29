@@ -1,0 +1,39 @@
+# Changelog
+
+## Unreleased: 0.1.0
+
+First version of android-control, a port of [iphone-control](https://github.com/Derrors/iphone-control) (MIT) from iOS
+to Android. Not yet verified on real devices.
+
+### New
+
+- Device layer for Android over the adb server's wire protocol (device list and tracking, `shell`, `exec`, `sync`,
+  `localabstract` streams); the `adb` binary is only started to bring the server up.
+- Element tree from `uiautomator dump`, mapped onto the existing element kinds; screens that never go idle (video,
+  animation, games) report no tree and are worked from screenshots.
+- Pinned scrcpy-server (v5.0.1, checked against a pinned SHA-256, or a local jar from `ACTL_SCRCPY_SERVER`) for the
+  live H.264 picture, a live finger, non-ASCII typing through the clipboard and app display names. Without it,
+  taps, swipes, keys and ASCII typing go through `adb shell`, and the control page shows screenshots.
+- Coordinates in dp throughout, so a screenshot's pixels are tap coordinates.
+- MCP tools renamed `android_*`; `android_press_button` gains `back`, `recents` and `enter`. Opt-in developer tools
+  (`ANDROID_CONTROL_DEV_TOOLS=1`): logcat, crash reports, APK install and uninstall, Chrome DevTools targets and
+  evaluation.
+- Device states reduced to absent, needs authorization (`unauthorized`), offline, preparing, ready, claimed by another
+  instance and needs selection.
+- Auto-unlock from `dumpsys` lock state: wakes the phone, dismisses the keyguard and types a stored PIN or password
+  once. Off by default; one failure disables it for that device until `unlock-reset`. Pattern locks are not supported.
+  A phone whose `dumpsys` lock format isn't recognised stays usable: `status` reports it ready with the lock unknown,
+  and typing, Enter, and taps on what looks like the lock screen are refused rather than risk wrong PIN attempts.
+- Device identity is the adb serial (`ANDROID_SERIAL`); apps are identified by package name.
+- English is the default language of tool texts, CLI output, logs and notifications (`ANDROID_CONTROL_LANG=zh` for
+  Chinese).
+
+### Removed
+
+- Everything specific to iOS: signing, Apple ID, WebDriverAgent, the developer disk image, usbmuxd, the native iOS 27
+  route, Web Inspector, the vendored Apple-related components.
+
+### Notes
+
+- Self-update and the install script do nothing unless a release repository and signing key are configured at build
+  time (`ANDROID_CONTROL_RELEASE_REPO`, `ANDROID_CONTROL_RELEASE_PUBKEY`).

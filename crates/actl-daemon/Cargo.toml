@@ -1,0 +1,32 @@
+[package]
+name = "actl-daemon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "The daemon: device state machine, adb and scrcpy supervision, notifications, the control interface"
+
+[dependencies]
+libc.workspace = true
+actl-l10n.workspace = true
+actl-ui.workspace = true
+actl-device.workspace = true
+actl-unlock.workspace = true
+actl-protocol.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+image.workspace = true
+base64.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+# the device crate's in-process fake adb server, for tests that go all the way to the wire
+actl-device = { workspace = true, features = ["test-support"] }

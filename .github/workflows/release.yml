@@ -1,0 +1,334 @@
+name: Release
+
+# On a v* tag: archives for Linux (x86_64, aarch64) and macOS (Apple Silicon, Intel), the Linux .deb packages and their
+# sha256 go on the GitHub Release; the notes come from CHANGELOG.md (GitHub's generated notes without one). Stable
+# releases get signed update manifests and, optionally, a Homebrew tap update.
+#
+# Nothing here is tied to one publisher. Configure the repository (Settings → Secrets and variables → Actions):
+#   variables  ANDROID_CONTROL_RELEASE_REPO     owner/name of this repository (the builds' update channel)
+#              ANDROID_CONTROL_RELEASE_PUBKEY   the Ed25519 public key(s) the builds trust, 64 hex digits each,
+#                                               comma-separated
+#              ANDROID_CONTROL_RELEASE_TAP      optional: owner/tap of a Homebrew tap to update
+#              ANDROID_CONTROL_RELEASE_UNATTENDED_TAG  optional: the one tag automatic updates may install
+#   secrets    ANDROID_CONTROL_RELEASE_SIGNING_KEY  the matching private key (PKCS#8 PEM), in the
+#                                               `release-signing` environment
+#              HOMEBREW_TAP_DEPLOY_KEY          with a tap: a deploy key that may push to it
+# Without the variables `provenance` fails: an unconfigured fork publishes nothing.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  ANDROID_CONTROL_RELEASE_REPO: ${{ vars.ANDROID_CONTROL_RELEASE_REPO }}
+  ANDROID_CONTROL_RELEASE_PUBKEY: ${{ vars.ANDROID_CONTROL_RELEASE_PUBKEY }}
+  ANDROID_CONTROL_RELEASE_TAP: ${{ vars.ANDROID_CONTROL_RELEASE_TAP }}
+
+jobs:
+  provenance:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 packaging/release.py validate
+
+  # install.sh, Homebrew and the .deb all use these. Built on Ubuntu 22.04 (glibc 2.35), so they run on Debian 12,
+  # Ubuntu 22.04 and later
+  binaries:
+    needs: provenance
+    strategy:
+      matrix:
+        include:
+          # file names say linux-<arch> (as uname -m does), not Rust's target name (x86_64-unknown-linux-gnu)
+          # debarch: the architecture name in the .deb (Debian's names)
+          - runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            arch: x86_64
+            debarch: amd64
+          - runner: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            arch: aarch64
+            debarch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+      - run: cargo build --release --locked -p android-control
+      # the third-party Rust license list (cargo-about, from Cargo.lock); a license outside
+      # packaging/licenses/about.toml fails the release
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - run: cargo about generate --locked -m apps/android-control/Cargo.toml -c packaging/licenses/about.toml packaging/licenses/about.hbs -o THIRD_PARTY_LICENSES.html
+      - name: Package
+        run: |
+          name="android-control-${GITHUB_REF_NAME}-linux-${{ matrix.arch }}"
+          mkdir -p "dist/$name"
+          cp target/release/android-control LICENSE THIRD_PARTY.md README.md "dist/$name/"
+          if [ -f CHANGELOG.md ]; then cp CHANGELOG.md "dist/$name/"; fi
+          cp packaging/env.example "dist/$name/env.example"
+          cp THIRD_PARTY_LICENSES.html "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+      # Debian/Ubuntu package (metadata in apps/android-control/Cargo.toml): the binary, a systemd user service,
+      # depends on adb. `sudo apt install ./android-control_<version>_<arch>.deb`
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb
+      - name: Debian package
+        run: |
+          deb="android-control_${GITHUB_REF_NAME#v}_${{ matrix.debarch }}.deb"
+          cargo deb -p android-control --no-build --output "dist/$deb"
+          (cd dist && sha256sum "$deb" > "$deb.sha256")
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bin-${{ matrix.arch }}
+          path: |
+            dist/*.tar.gz*
+            dist/*.deb*
+          if-no-files-found: error
+
+  release:
+    needs: [binaries]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: bin-*
+          merge-multiple: true
+      # This version's section of CHANGELOG.md when there is one, then a footer with the downloads
+      - name: Release notes
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          section() {
+            # from "## [1.2.3]" to the next "## [", without link definitions and blank lines around
+            awk -v v="$version" '
+              /^## \[/ { if (found) exit; if (index($0, "## [" v "]") == 1) { found = 1; next } }
+              found && !/^\[[^]]+\]: / { print }
+            ' "$1" | sed -e '/./,$!d' | sed -e ':a' -e '/^\n*$/{$d;N;ba' -e '}'
+          }
+          en=""
+          if [ -f CHANGELOG.md ]; then en=$(section CHANGELOG.md); fi
+          {
+            if [ -n "$en" ]; then echo "## English"; echo; echo "$en"; echo; fi
+            # installed copies cut the footer off at "---" followed by "**Binaries / 二进制:**": keep both as they are
+            echo "---"; echo
+            echo "**Binaries / 二进制:** macOS \`macos-arm64\` (11+, Apple Silicon), \`macos-x86_64\` (11+, Intel) · Linux \`linux-x86_64\`, \`linux-aarch64\` (glibc 2.34+) · \`.deb\` amd64, arm64 (Debian 12+, Ubuntu 22.04+)"; echo
+            if [[ "$GITHUB_REF_NAME" != *-* ]]; then
+              echo "- **Script / 脚本:** \`curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/install.sh | sh\`"
+              if [[ -n "$ANDROID_CONTROL_RELEASE_TAP" ]]; then echo "- **Homebrew:** \`brew install $ANDROID_CONTROL_RELEASE_TAP/android-control\`"; fi
+            fi
+            echo "- **Debian / Ubuntu:** \`sudo apt install ./android-control_${version}_amd64.deb\` (or / 或 \`_arm64.deb\`)"; echo
+            echo "Already installed? Run \`android-control update\`. / 已安装的运行 \`android-control update\` 升级。"
+          } > notes.md
+      - name: Create release
+        run: |
+          flags=()
+          case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
+          grep -q '^## English' notes.md || flags+=(--generate-notes)
+          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md "${flags[@]}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # The macOS binaries, uploaded once the release exists: macOS runners often queue, and a build that can't get one
+  # doesn't hold up the Linux binaries (re-run the failed job to add it). Apple Silicon and Intel are both built on
+  # an Apple Silicon runner, Intel cross-compiled; both need macOS 11. arm64 and x86_64 in the names are what uname
+  # -m says on a Mac. Not notarized: the arm64 linker adds an ad-hoc code signature, x86_64's doesn't, so it is added
+  # here (macOS refuses to run unsigned arm64 code and treats both alike). curl from a terminal sets no quarantine
+  # flag; a browser download needs com.apple.quarantine removed
+  macos-binary:
+    needs: release
+    strategy:
+      # one architecture failing doesn't cancel the other; manifests are signed once both are up
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch: arm64
+          - target: x86_64-apple-darwin
+            arch: x86_64
+    # macOS 11 as the lowest system comes from .cargo/config.toml; Check below verifies it
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.target }}
+      - run: cargo build --release --locked -p android-control --target ${{ matrix.target }}
+      - name: Ad-hoc signature (x86_64)
+        if: matrix.arch == 'x86_64'
+        run: codesign --sign - --force target/${{ matrix.target }}/release/android-control
+      # the third-party Rust license list (cargo-about, from Cargo.lock); a license outside
+      # packaging/licenses/about.toml fails the release
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+      - run: cargo about generate --locked -m apps/android-control/Cargo.toml -c packaging/licenses/about.toml packaging/licenses/about.hbs -o THIRD_PARTY_LICENSES.html
+      # the x86_64 one runs once under Rosetta, installed first when the runner lacks it
+      - name: Check
+        run: |
+          bin=target/${{ matrix.target }}/release/android-control
+          file "$bin" | grep -q "${{ matrix.arch }}"
+          otool -l "$bin" | grep -A3 LC_BUILD_VERSION | grep -q "minos 11.0"
+          codesign --verify --verbose "$bin"
+          if [ "${{ matrix.arch }}" = x86_64 ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+            sudo softwareupdate --install-rosetta --agree-to-license
+          fi
+          arch -${{ matrix.arch }} "$bin" --version
+      # without deploy/ (systemd units, of no use on a Mac)
+      - name: Package
+        run: |
+          name="android-control-${GITHUB_REF_NAME}-macos-${{ matrix.arch }}"
+          mkdir -p "dist/$name"
+          cp target/${{ matrix.target }}/release/android-control LICENSE THIRD_PARTY.md README.md "dist/$name/"
+          if [ -f CHANGELOG.md ]; then cp CHANGELOG.md "dist/$name/"; fi
+          cp packaging/env.example "dist/$name/env.example"
+          cp THIRD_PARTY_LICENSES.html "dist/$name/"
+          tar -C dist -czf "dist/$name.tar.gz" "$name"
+          (cd dist && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-archive-${{ matrix.arch }}
+          path: dist/*.tar.gz*
+          if-no-files-found: error
+
+  # Retrying a partial release upload reuses the exact build bytes (including tar mtimes).
+  upload-macos:
+    needs: macos-binary
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: macos-archive-*
+          path: dist
+          merge-multiple: true
+      - name: Upload to the release
+        run: |
+          test "$(ls dist/*.tar.gz | wc -l)" -eq 2
+          python3 packaging/release.py upload dist/*.tar.gz dist/*.tar.gz.sha256
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # Sign the archived bytes that users can already download. Linux signing does
+  # not depend on the macOS build. The private key is restricted to this environment.
+  sign-linux:
+    needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-24.04
+    environment: release-signing
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: bin-*
+          path: built
+          merge-multiple: true
+      - name: Download Linux archives and packages, generate the pinned installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --pattern '*-linux-*.tar.gz' --pattern 'android-control_*.deb' --dir dist
+          test "$(ls dist/*.tar.gz dist/*.deb | wc -l)" -eq 4
+          for asset in dist/*.tar.gz dist/*.deb; do cmp "built/${asset##*/}" "$asset"; done
+          python3 packaging/release.py installer dist/install.sh
+      # `android-control update` installs the .deb as root through APT only after checking its signed manifest
+      - name: Sign Linux manifests
+        env:
+          ANDROID_CONTROL_RELEASE_SIGNING_KEY: ${{ secrets.ANDROID_CONTROL_RELEASE_SIGNING_KEY }}
+          ANDROID_CONTROL_RELEASE_UNATTENDED_TAG: ${{ vars.ANDROID_CONTROL_RELEASE_UNATTENDED_TAG }}
+        run: |
+          for target in linux-x86_64 linux-aarch64; do
+            python3 packaging/release.py sign dist "$target"
+            python3 packaging/release.py sign-deb dist "$target"
+          done
+      - name: Publish signed Linux manifests and installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 packaging/release.py upload dist/*.manifest.json* dist/install.sh
+
+  sign-macos:
+    needs: upload-macos
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-24.04
+    environment: release-signing
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download macOS archives
+        uses: actions/download-artifact@v8
+        with:
+          pattern: macos-archive-*
+          path: built
+          merge-multiple: true
+      - name: Compare published archives to build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --pattern '*-macos-*.tar.gz' --dir dist
+          test "$(ls dist/*.tar.gz | wc -l)" -eq 2
+          for arch in arm64 x86_64; do
+            archive="android-control-$GITHUB_REF_NAME-macos-$arch.tar.gz"
+            cmp "built/$archive" "dist/$archive"
+          done
+      - name: Sign macOS manifests
+        env:
+          ANDROID_CONTROL_RELEASE_SIGNING_KEY: ${{ secrets.ANDROID_CONTROL_RELEASE_SIGNING_KEY }}
+          ANDROID_CONTROL_RELEASE_UNATTENDED_TAG: ${{ vars.ANDROID_CONTROL_RELEASE_UNATTENDED_TAG }}
+        run: |
+          for target in macos-arm64 macos-x86_64; do
+            python3 packaging/release.py sign dist "$target"
+          done
+      - name: Publish signed macOS manifests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 packaging/release.py upload dist/*.manifest.json*
+
+  # The configured tap is updated only after every supported target was signed.
+  homebrew:
+    needs: [sign-linux, sign-macos]
+    if: ${{ !contains(github.ref_name, '-') && vars.ANDROID_CONTROL_RELEASE_TAP != '' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Formula
+        run: |
+          gh release download "$GITHUB_REF_NAME" --pattern '*.manifest.json*' --dir signed
+          mac=$(python3 packaging/release.py sha signed macos-arm64)
+          intel=$(python3 packaging/release.py sha signed macos-x86_64)
+          x86=$(python3 packaging/release.py sha signed linux-x86_64)
+          arm=$(python3 packaging/release.py sha signed linux-aarch64)
+          sh packaging/homebrew/formula.sh "$GITHUB_REF_NAME" "$mac" "$intel" "$x86" "$arm" > android-control.rb
+          ruby -c android-control.rb
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Push to configured Homebrew tap
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/tap && chmod 600 ~/.ssh/tap
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/tap -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          git clone "git@github.com:${ANDROID_CONTROL_RELEASE_TAP%/*}/homebrew-${ANDROID_CONTROL_RELEASE_TAP#*/}.git" tap
+          mkdir -p tap/Formula && cp android-control.rb tap/Formula/android-control.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/android-control.rb
+          git diff --cached --quiet || { git commit -m "android-control ${GITHUB_REF_NAME#v}" && git push; }
+        env:
+          DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}

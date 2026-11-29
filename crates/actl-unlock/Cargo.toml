@@ -1,0 +1,21 @@
+[package]
+name = "actl-unlock"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Auto-unlock of the lock screen with a stored PIN or password (off by default)"
+
+[dependencies]
+actl-l10n.workspace = true
+actl-ui.workspace = true
+libc.workspace = true
+tokio.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+uuid.workspace = true
