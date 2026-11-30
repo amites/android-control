@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "MCP server over stdio and HTTP (18 android_* tools)"
+description = "MCP server over stdio and HTTP (19 android_* tools)"
 
 [dependencies]
 actl-l10n.workspace = true

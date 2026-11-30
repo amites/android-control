@@ -17,6 +17,6 @@
     <text x="80" y="318" font-size="50" font-weight="700" fill="#ffffff">Let AI agents use a real</text>
     <text x="80" y="382" font-size="50" font-weight="700" fill="#ffffff">Android phone</text>
     <text x="80" y="462" font-size="28" fill="#ecfccb" fill-opacity=".85">USB · adb · uiautomator · scrcpy-server</text>
-    <text x="80" y="504" font-size="28" fill="#ecfccb" fill-opacity=".85">18 MCP tools · one Rust binary</text>
+    <text x="80" y="504" font-size="28" fill="#ecfccb" fill-opacity=".85">19 MCP tools · one Rust binary</text>
   </g>
 </svg>

@@ -31,6 +31,10 @@ pub fn wants_alert_check(req: &Request) -> bool {
         | Request::SelectDevice { .. }
         | Request::InstallApp { .. }
         | Request::UninstallApp { .. }
+        | Request::SetPermission { .. }
+        | Request::RecordStart { .. }
+        | Request::RecordStop { .. }
+        | Request::WaitForDevice { .. }
         | Request::WebEval { .. }
         | Request::Status
         | Request::ScreenStream

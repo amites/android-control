@@ -58,7 +58,8 @@ iphone-control; the second group is specific to the Android port. The detailed d
 
 ### D7: Developer tools are opt-in, and the switch is not a security boundary
 
-- **Decision**: six tools (logcat, crash reports, APK install, uninstall, Chrome DevTools targets and evaluation) are
+- **Decision**: nine tools (logcat, crash reports, APK install, uninstall, Chrome DevTools targets and evaluation, screen
+  recording start and stop, permission grant and revoke) are
   listed only with `ANDROID_CONTROL_DEV_TOOLS=1`. The daemon accepts the requests regardless. Logs are recorded from the
   first call on and stop after 15 minutes without a call. Uninstall accepts only a package name or the exact display
   name.

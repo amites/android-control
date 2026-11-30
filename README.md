@@ -115,12 +115,14 @@ phone in a browser, run `android-control viewer` (http://127.0.0.1:8200, log in 
 | `android_list_apps` / `android_launch_app` / `android_terminate_app` | List apps; launch or force-stop by display name or package name |
 | `android_open_url` | Open a URL or deep link |
 | `android_wait_for` | Wait until text appears (or disappears) |
+| `android_wait_for_device` | Wait until the phone is connected and ready, for example after the cable was replugged |
 | `android_batch` | Up to 20 steps in one call, stopping at the first error |
 | `android_list_devices` / `android_select_device` | List the devices adb sees; choose which one is controlled |
 
 Inside a task started from the control page or `task run`, `android_confirm` asks the user to approve a step.
-`ANDROID_CONTROL_DEV_TOOLS=1` adds six developer tools: `android_app_logs`, `android_crash_reports`,
-`android_install_app`, `android_uninstall_app`, `android_web_targets`, `android_web_eval`. Read the
+`ANDROID_CONTROL_DEV_TOOLS=1` adds nine developer tools: `android_app_logs`, `android_crash_reports`,
+`android_install_app`, `android_uninstall_app`, `android_web_targets`, `android_web_eval`, `android_record_start`,
+`android_record_stop` (screen recording) and `android_set_permission`. Read the
 [security notes](SECURITY.md#developer-tools) first. Full parameters: [docs/tools.md](docs/tools.md).
 
 Action tools accept `then: "elements" | "screenshot"` to return the screen once it has settled. Tool texts, results

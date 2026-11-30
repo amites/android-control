@@ -34,7 +34,7 @@ pub const BATCH_MAX_STEPS: usize = 20;
 /// With reuse_elements: how old an element tree tapping by text may reuse (milliseconds)
 pub const BATCH_REUSE_MS: u64 = 10_000;
 /// The tools a batch may use: actions that change the screen, and waiting; looking is done with then
-pub const BATCH_TOOLS: [&str; 11] = [
+pub const BATCH_TOOLS: [&str; 12] = [
     "android_tap",
     "android_tap_element",
     "android_long_press",
@@ -45,6 +45,7 @@ pub const BATCH_TOOLS: [&str; 11] = [
     "android_terminate_app",
     "android_open_url",
     "android_wait_for",
+    "android_wait_for_device",
     "wait",
 ];
 
@@ -106,13 +107,16 @@ pub(crate) fn acting(title: &str, destructive: bool, idempotent: bool) -> ToolAn
 }
 
 /// Names of the developer tools, listed only with [`dev_tools_enabled`]
-pub const DEV_TOOLS: [&str; 6] = [
+pub const DEV_TOOLS: [&str; 9] = [
     "android_app_logs",
     "android_crash_reports",
     "android_install_app",
     "android_uninstall_app",
     "android_web_targets",
     "android_web_eval",
+    "android_record_start",
+    "android_record_stop",
+    "android_set_permission",
 ];
 
 /// `ANDROID_CONTROL_DEV_TOOLS=1` (or true/yes/on) adds the developer tools; off by default, so agents that don't
@@ -122,7 +126,7 @@ pub fn dev_tools_enabled() -> bool {
         .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
 }
 
-/// The tools this server lists: the 18 standard ones, plus the developer tools when switched on
+/// The tools this server lists: the 19 standard ones, plus the developer tools when switched on
 pub fn tools() -> Vec<Tool> {
     tools_with(dev_tools_enabled())
 }
@@ -251,10 +255,59 @@ pub(crate) fn dev_tools() -> Vec<Tool> {
             ),
             acting(actl_l10n::tr!("执行 JavaScript", "Run JavaScript"), true, false),
         ),
+        t(
+            "android_record_start",
+            actl_l10n::tr!(
+                "在手机上开始录屏。录屏进程在手机上运行,拔掉数据线(比如拿着手机走一圈)也不会停;每 180 秒一个文件,一直录到 max_seconds 或调用 android_record_stop。已经在录时报错。\n\n\
+何时用:要录下一段操作或一个会变化的过程,事后回看。\n\n\
+注意:会录下屏幕上的一切,包括其他 App 的通知;屏幕熄灭时录不到任何内容,当时那一段可能就此结束;DRM 和安全标记的窗口是黑的;文件只留在这台机器上,没有加密。",
+                "Start recording the screen on the phone. The recorder runs on the phone and keeps going if the cable is unplugged (for a walk with the phone); it writes one file per 180 s until max_seconds or android_record_stop. An error if a recording is already running.\n\nWhen to use: to capture a sequence of actions or something that changes over time, to watch later.\n\nNote: it captures everything on screen, including notifications from other apps; nothing is captured while the screen is off and the segment may end then; DRM and secure windows are black; the files stay on this machine, unencrypted."
+            ),
+            schema(
+                json!({
+                    "max_seconds": {"type": "integer", "default": 180, "description": actl_l10n::tr!("最长录多少秒,5 到 1800", "longest recording in seconds, 5 to 1800")},
+                    "bit_rate_mbps": {"type": "integer", "default": 8, "description": actl_l10n::tr!("视频码率(Mbps),1 到 20", "video bit rate in Mbps, 1 to 20")},
+                    "size": {"type": "string", "description": actl_l10n::tr!("画面大小 宽x高(像素),例如 720x1280;不填就是手机屏幕的大小", "frame size WIDTHxHEIGHT in pixels, such as 720x1280; the phone's own size if left out")}
+                }),
+                &[],
+            ),
+            acting(actl_l10n::tr!("开始录屏", "Start screen recording"), false, false),
+        ),
+        t(
+            "android_record_stop",
+            actl_l10n::tr!(
+                "结束录屏,把每一段文件取回这台机器(运行守护进程的机器)并清理手机上的临时文件。重连数据线或重启守护进程之后也能用(录屏状态在手机上)。没有在录时会说明,手机上若留有文件仍会取回。\n\n\
+结果列出文件、大小、段数和大致时长。每段是单独的 MP4,没有拼接,也不需要 ffmpeg。文件权限 0600;已有的文件不会被覆盖。\n\n\
+注意:录屏会录下屏幕上的一切,包括其他 App 的通知;屏幕熄灭时录不到内容;DRM 和安全标记的窗口是黑的;文件没有加密。",
+                "End the recording, copy every segment to this machine (the one that runs the daemon) and clean up the phone's temporary files. It also works after the cable was reconnected or the daemon restarted (the recording's state is on the phone). If nothing is recording it says so, and still copies any files left on the phone.\n\nThe result lists the files, their sizes, the segment count and roughly how long it ran. Each segment is a separate MP4; they are not joined and no ffmpeg is needed. Files are mode 0600; existing files are never overwritten.\n\nNote: the recording captures everything on screen, including notifications from other apps; nothing is captured while the screen is off; DRM and secure windows are black; the files are not encrypted."
+            ),
+            schema(
+                json!({"path": {"type": "string", "description": actl_l10n::tr!("存放的目录,要是这台机器上的绝对路径,不存在就创建;不填就放在数据目录的 recordings/<UTC 时间>/ 下", "directory to copy into: an absolute path on this machine, created if missing; if left out, the data directory's recordings/<UTC time>/")}}),
+                &[],
+            ),
+            acting(actl_l10n::tr!("结束录屏并取回", "Stop recording and copy"), false, false),
+        ),
+        t(
+            "android_set_permission",
+            actl_l10n::tr!(
+                "授予或撤销 App 的一个运行时权限(pm grant / pm revoke),不用在手机上点权限弹窗。permission 可以写全名(android.permission.POST_NOTIFICATIONS),也可以只写不带点的名字(POST_NOTIFICATIONS)。手机拒绝时(不是可改的权限、App 没声明它)会说明原因和手机的原话。\n\n\
+注意:撤销权限会让安卓结束这个 App 的进程。用于测试版本。不支持 appops。",
+                "Grant or revoke one runtime permission of an app (pm grant / pm revoke), without tapping the permission dialog on the phone. permission is a full name (android.permission.POST_NOTIFICATIONS) or a bare name without dots (POST_NOTIFICATIONS). When the phone refuses (not a changeable permission, not declared by the app) the result says why and quotes the phone.\n\nNote: revoking a permission makes Android kill the app's process. This is for test builds. Appops are not supported."
+            ),
+            schema(
+                json!({
+                    "app": {"type": "string", "description": actl_l10n::tr!("包名或显示名(和 android_launch_app 一样)", "package name or display name (as for android_launch_app)")},
+                    "permission": {"type": "string", "description": actl_l10n::tr!("权限全名,或不带点的名字(会补上 android.permission.);只能含字母、数字、下划线和点", "full permission name, or a name without dots (android.permission. is added); letters, digits, underscores and dots only")},
+                    "state": {"type": "string", "enum": ["grant", "revoke"], "description": actl_l10n::tr!("grant 授予,revoke 撤销", "grant to give it, revoke to take it away")}
+                }),
+                &["app", "permission", "state"],
+            ),
+            acting(actl_l10n::tr!("设置权限", "Set permission"), false, true),
+        ),
     ]
 }
 
-/// The 18 standard tools. Descriptions may be reworded; tool names, parameters and default results stay
+/// The 19 standard tools. Descriptions may be reworded; tool names, parameters and default results stay
 pub(crate) fn standard_tools() -> Vec<Tool> {
     let t = |name: &'static str, desc: String, s: Map<String, Value>, a: ToolAnnotations| {
         Tool::new(name, desc, s).with_annotations(a)
@@ -532,6 +585,18 @@ pub(crate) fn standard_tools() -> Vec<Tool> {
             looking(actl_l10n::tr!("等文字出现", "Wait for text")),
         ),
         t(
+            "android_wait_for_device",
+            actl_l10n::tr!("等手机连上并就绪(已连接、已允许 USB 调试、准备完成),就绪就返回设备的 serial 和型号以及等了多久;超时报错,并说明手机处在什么状态(没连接、未授权、离线、准备中、需要选设备、被别的实例控制)和该怎么办。\n\n\
+何时用:拔掉再插上数据线、重启手机或重启守护进程之后,代替反复调 android_status 轮询。已经就绪就立刻返回。只读:不发任何输入,也不会自动解锁;等的时候其他请求照常处理。可以放进 android_batch。",
+                "Wait until the phone is connected and ready (connected, USB debugging allowed, prepared). When it is, returns the device's serial and model and how long it waited. On timeout it is an error that says what state the phone is in (not connected, not authorized, offline, preparing, needs a device selected, controlled by another instance) and what to do.\n\nWhen to use: after the cable was unplugged and replugged, or the phone or the daemon restarted, instead of polling android_status. Returns at once if the phone is already ready. Read-only: sends no input and never auto-unlocks; other requests are served while it waits. May be used in android_batch.")
+                .into(),
+            schema(
+                json!({"timeout": {"type": "number", "default": 60, "description": actl_l10n::tr!("最多等几秒(1 到 600)", "maximum seconds to wait (1 to 600)")}}),
+                &[],
+            ),
+            looking(actl_l10n::tr!("等手机就绪", "Wait for the phone")),
+        ),
+        t(
             "android_list_devices",
             actl_l10n::tr!("列出 adb 看得到的全部 Android 设备,每行一台:设备名、型号、Android 版本、serial,标出正在控制哪台、有没有设自动解锁密码、有没有等着允许 USB 调试。\n\n\
 何时用:接着多台设备、要确认操作落在哪台,或切换前查设备名和 serial。同一时间只控制一台,其他工具都作用在正在控制的那台上。只读。", "List all Android devices adb sees, one per line: device name, model, Android version, serial; marks the one being controlled, whether it has an auto-unlock passcode, and whether it still waits for USB debugging to be allowed.\n\nWhen to use: with several devices connected, to check which one actions go to, or to look up names and serials before switching. Only one device is controlled at a time; all other tools act on it. Read-only.")
@@ -561,10 +626,10 @@ auto 表示取消选定、改回自动选(正在控制的那台断开才换)。\
                 actl_l10n::tr!("按顺序执行几步操作,一次调用完成(最多 20 步),某一步出错就停下,说明停在第几步、后面几步没执行。\n\n\
 steps 每项是 {\"tool\": 工具名, 其余是该工具的参数},可用:android_tap、android_tap_element、android_long_press、\
 android_swipe、android_type_text、android_press_button、android_launch_app、android_terminate_app、android_open_url、\
-android_wait_for,以及 {\"tool\": \"wait\", \"seconds\": 秒数}(不超过 5)。android_tap_element 没点到也会停下。\
+android_wait_for、android_wait_for_device,以及 {\"tool\": \"wait\", \"seconds\": 秒数}(不超过 5)。android_tap_element 没点到也会停下。\
 执行前先检查全部参数,有错一步都不执行。\n\n\
 何时用:结果确定的连续操作(按键、逐级点菜单、填表),每步省一轮往返。每步的结果不确定(点了以后不知道会跳到哪)时,还是一步步来。\
-then 在全部做完(或停下)后返回一次界面。", "Run several steps in order in one call (up to 20); stops at the first error and says which step it stopped at and how many didn't run.\n\nEach item of steps is {\"tool\": tool name, plus that tool's parameters}; allowed: android_tap, android_tap_element, android_long_press, android_swipe, android_type_text, android_press_button, android_launch_app, android_terminate_app, android_open_url, android_wait_for, and {\"tool\": \"wait\", \"seconds\": n} (up to 5). An android_tap_element that taps nothing also stops it. All parameters are checked first; if any is wrong, no step runs.\n\nWhen to use: sequences with predictable results (keys, menu levels, forms), saving a round trip per step. When the outcome of a step is uncertain (you don't know where a tap leads), go step by step. then returns the screen once, after the last step (or where it stopped)."),
+then 在全部做完(或停下)后返回一次界面。", "Run several steps in order in one call (up to 20); stops at the first error and says which step it stopped at and how many didn't run.\n\nEach item of steps is {\"tool\": tool name, plus that tool's parameters}; allowed: android_tap, android_tap_element, android_long_press, android_swipe, android_type_text, android_press_button, android_launch_app, android_terminate_app, android_open_url, android_wait_for, android_wait_for_device, and {\"tool\": \"wait\", \"seconds\": n} (up to 5). An android_tap_element that taps nothing also stops it. All parameters are checked first; if any is wrong, no step runs.\n\nWhen to use: sequences with predictable results (keys, menu levels, forms), saving a round trip per step. When the outcome of a step is uncertain (you don't know where a tap leads), go step by step. then returns the screen once, after the last step (or where it stopped)."),
                 actl_l10n::tr!("1. android_launch_app → 已启动 com.android.settings(每步一行)", "1. android_launch_app → Launched com.android.settings (one line per step)"),
                 true,
             ),

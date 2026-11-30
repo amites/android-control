@@ -25,6 +25,7 @@ pub mod maintenance;
 mod mjpeg;
 pub mod notify;
 pub mod procs;
+mod record;
 mod screen;
 mod setup;
 mod supervise;

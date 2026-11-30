@@ -1,6 +1,6 @@
 # Tools
 
-The MCP server provides 18 tools, 24 with the [developer tools](#developer-tools-opt-in), and one more, `android_confirm`, inside an [AI task](#in-an-ai-task-android-confirm). Coordinates are in **points** (dp, `pixels × 160 / density`), matching the pixels of a full-screen screenshot: a 1080 × 2400 phone at 420 dpi is 411 × 914 points. An agent can tap what it reads off a screenshot. Coordinates follow the screen orientation: after a rotation the same spot has different coordinates, so take a new screenshot. Screen sizes differ per device; go by the screenshot and `android_status`.
+The MCP server provides 19 tools, 28 with the [developer tools](#developer-tools-opt-in), and one more, `android_confirm`, inside an [AI task](#in-an-ai-task-android-confirm). Coordinates are in **points** (dp, `pixels × 160 / density`), matching the pixels of a full-screen screenshot: a 1080 × 2400 phone at 420 dpi is 411 × 914 points. An agent can tap what it reads off a screenshot. Coordinates follow the screen orientation: after a rotation the same spot has different coordinates, so take a new screenshot. Screen sizes differ per device; go by the screenshot and `android_status`.
 
 Elements use a small vocabulary of kinds (`Button`, `StaticText`, `Cell`, `TextField`, `SecureTextField`, `Switch`, `CheckBox`, `Image`, `ScrollView`, `WebView`, `Keyboard`, `Alert`, …) mapped from Android classes. An element's `id` is its resource id (`com.android.settings:id/title`; the short form `title` matches too). Labels come from the node's text, else its content description.
 
@@ -12,6 +12,7 @@ Elements use a small vocabulary of kinds (`Button`, `StaticText`, `Cell`, `TextF
 | `android_screenshot` | Screenshot scaled to points; with `x`, `y`, `width`, `height` it returns an enlarged region for small text and icons, cropped from the full-resolution capture |
 | `android_list_elements` | Elements that carry text: type, label, id, value, center and size; `filter` by text, id or type. Long labels are shortened and marked with `…`, with a note at the end; `full_text: true` returns them whole (up to 4000 characters). The structured result has `matched_count`, `truncated`, and `incomplete` when the read stopped early. A screen that never goes idle has no tree: the tool says so |
 | `android_wait_for` | Wait for text (or a `kind` or `id`) to appear, or with `state: "disappeared"` to go away. Text inside input fields doesn't count. `timeout` defaults to 5 seconds, at most 30 |
+| `android_wait_for_device` | Wait up to `timeout` seconds (default 60, 1 to 600) for the phone to be connected and ready, for example after the cable was replugged. Returns the serial, model and how long it waited, or an error naming the state the phone is in and what to do. Sends no input and never unlocks the phone. Allowed in `android_batch` |
 | `android_list_apps` | Launchable apps: display name and package name (`include_system` adds built-in apps). Without a scrcpy session, package names stand in for display names |
 
 ## Acting
@@ -52,7 +53,7 @@ Details: [Several Devices](./multi-device).
 
 ## Developer tools (opt-in)
 
-Set `ANDROID_CONTROL_DEV_TOOLS=1` for the MCP server to get six more tools. They are off by default, so agents that don't need them don't pay for their descriptions.
+Set `ANDROID_CONTROL_DEV_TOOLS=1` for the MCP server to get nine more tools. They are off by default, so agents that don't need them don't pay for their descriptions.
 
 | Tool | What it does |
 |---|---|
@@ -62,6 +63,13 @@ Set `ANDROID_CONTROL_DEV_TOOLS=1` for the MCP server to get six more tools. They
 | `android_uninstall_app` | Remove an app and its data. A system app is only removed when given by its exact package name |
 | `android_web_targets` | List debuggable web pages: Chrome tabs and WebViews of apps that enable WebView debugging |
 | `android_web_eval` | Run JavaScript in such a page and get the result as JSON; often faster and more exact than screenshots for web content |
+| `android_record_start` | Start recording the screen on the phone (`max_seconds` 5 to 1800, `bit_rate_mbps` 1 to 20, `size` as `WIDTHxHEIGHT`). The recorder runs on the phone and keeps going if the cable is unplugged; one file per 180 s |
+| `android_record_stop` | End the recording and copy the segments to a directory on the machine that runs the daemon (`path`, an absolute directory; default `recordings/<UTC time>/` in the data directory). Works after a reconnect or a daemon restart. Segments are separate MP4 files, not joined; existing files are never overwritten |
+| `android_set_permission` | Grant or revoke a runtime permission of an app (`pm grant` / `pm revoke`), for test builds. `permission` is a full name or a bare one such as `POST_NOTIFICATIONS`. Revoking makes Android kill the app's process. Appops are not supported |
+
+A recording is large: about 60 MB per minute at the default 8 Mbps, and up to roughly 4.5 GB at 20 Mbps for the full 30 minutes. It is written to the phone's `/data/local/tmp` first and then copied to the daemon's machine. Free space is not checked on either side. If the copy fails, the recording stays on the phone and another `android_record_stop` tries again.
+
+Recording captures everything on screen, including notifications from other apps. Nothing is captured while the screen is off, and the segment may end then. DRM and secure windows are black. The files stay on the machine that runs the daemon, unencrypted.
 
 None of these tools unlock the phone. Read [Security](./security#developer-tools) before turning them on.
 

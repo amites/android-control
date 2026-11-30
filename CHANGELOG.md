@@ -7,6 +7,11 @@ to Android. Checked on a Pixel 6 Pro (Android 17); other devices are not yet ver
 
 ### New
 
+- `android_wait_for_device` waits until the phone is connected and ready (default 60 s, 1 to 600), and says which state it
+  is stuck in when the time runs out. Read-only; allowed in `android_batch`.
+- Developer tools `android_record_start` / `android_record_stop` record the screen on the phone itself (a detached loop
+  of `screenrecord` segments that keeps going if the cable is unplugged) and copy the segments to the daemon's machine,
+  and `android_set_permission` grants or revokes a runtime permission (`pm grant` / `pm revoke`).
 - Device layer for Android over the adb server's wire protocol (device list and tracking, `shell`, `exec`, `sync`,
   `localabstract` streams); the `adb` binary is only started to bring the server up.
 - Element tree from `uiautomator dump`, mapped onto the existing element kinds; screens that never go idle (video,

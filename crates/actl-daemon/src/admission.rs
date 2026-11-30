@@ -19,12 +19,15 @@ use std::time::Duration;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Long {
     Install,
+    /// Copying a screen recording to this machine
+    Recording,
 }
 
 impl Long {
     pub fn describe(self) -> &'static str {
         match self {
             Self::Install => actl_l10n::tr!("正在安装 App", "installing an app"),
+            Self::Recording => actl_l10n::tr!("正在取回录屏", "copying a screen recording"),
         }
     }
 }

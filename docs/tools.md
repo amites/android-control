@@ -1,6 +1,6 @@
 # MCP tools
 
-The MCP server (`android-control mcp`) exposes 18 tools (24 with the [developer tools](#developer-tools-opt-in), and
+The MCP server (`android-control mcp`) exposes 19 tools (28 with the [developer tools](#developer-tools-opt-in), and
 one more, `android_confirm`, inside a task). The definitions are in
 [`crates/actl-mcp/src/schema.rs`](../crates/actl-mcp/src/schema.rs). Tool descriptions and result texts are English by
 default and Chinese with `ANDROID_CONTROL_LANG=zh` ([configuration](configuration.md)).
@@ -56,12 +56,13 @@ Only one device is controlled at a time; every tool acts on it. With one device 
 
 | Tool | Parameters | Notes |
 |---|---|---|
+| `android_wait_for_device` | `timeout` (seconds, default 60, 1 to 600) | Returns once the phone is connected and ready, with its serial and model and how long it waited; at once if it is already ready. On timeout it is an error naming the state (not connected, not authorized, offline, preparing, needs a device selected, controlled by another instance) and what to do. Sends no input and never auto-unlocks; other requests are served while it waits. Allowed in `android_batch` |
 | `android_list_devices` | none | Every device adb sees: name, model, Android version, serial; marks the one being controlled, whether it has an auto-unlock passcode and whether it still waits for USB debugging to be allowed |
 | `android_select_device` | `device`: serial, name (a unique part works) or `auto` | Switches and keeps the choice across restarts. `auto` goes back to automatic (the controlled device stays until it disconnects). The daemon then reads the new device's display and prepares a scrcpy session, a few seconds: check `android_status`. Refused while `ANDROID_SERIAL` is set |
 
 ## Developer tools (opt-in)
 
-With `ANDROID_CONTROL_DEV_TOOLS=1` in the MCP server's environment, six more tools are listed. See
+With `ANDROID_CONTROL_DEV_TOOLS=1` in the MCP server's environment, nine more tools are listed. See
 [SECURITY.md](../SECURITY.md#developer-tools) before turning them on.
 
 | Tool | Parameters | Notes |
@@ -72,6 +73,15 @@ With `ANDROID_CONTROL_DEV_TOOLS=1` in the MCP server's environment, six more too
 | `android_uninstall_app` | `app` | Removes an app and its data. A system app is only removed when given by its exact package name. Destructive |
 | `android_web_targets` | none | Debuggable web pages: Chrome tabs and WebViews in apps that enable WebView debugging (debug builds, or apps that call `setWebContentsDebuggingEnabled`). One line each: id, package name, title, URL. Read-only |
 | `android_web_eval` | `expression`, `target`, `timeout` (default 10 s, at most 60) | Runs JavaScript in a page and returns the result as JSON; a promise is awaited. `target` is an id from `android_web_targets` or text in its URL or title; it may be left out with one page. Results over 50,000 characters are cut. Destructive: a script can change the page and send requests |
+| `android_record_start` | `max_seconds` (default 180, 5 to 1800), `bit_rate_mbps` (default 8, 1 to 20), `size` (`WIDTHxHEIGHT`, default the phone's own) | Starts recording the screen on the phone. The recorder runs on the phone and keeps going if the cable is unplugged. It writes one file per 180 s until `max_seconds` or `android_record_stop`. An error if one is already running, or if the files of an earlier recording are still on the phone |
+| `android_record_stop` | `path` (absolute directory on the daemon's machine; default `<data dir>/recordings/<UTC time>/`) | Ends the recording, copies every segment to the directory and cleans up the phone. Works after a reconnect or a daemon restart. If nothing is recording it says so, and still copies files left on the phone. Existing files are never overwritten; files are mode 0600. The result lists the files, sizes, segment count and rough duration. Segments are separate MP4 files: they are not joined and no ffmpeg is used |
+| `android_set_permission` | `app` (package or display name), `permission` (full name or a bare name such as `POST_NOTIFICATIONS`), `state` (`grant` or `revoke`) | `pm grant` or `pm revoke` of a runtime permission, for test builds. `permission` may hold only letters, digits, `_` and `.`. If the phone refuses (not a changeable permission, not declared by the app) the result gives the reason and the phone's own words. Revoking a permission makes Android kill the app's process. App operations (appops) are not supported |
+
+A recording is large: about 60 MB per minute at the default 8 Mbps, and up to roughly 4.5 GB at 20 Mbps for the full 30 minutes. It is written to the phone's `/data/local/tmp` first and then copied to the daemon's machine. Free space is not checked on either side. If the copy fails, the recording stays on the phone and another `android_record_stop` tries again.
+
+Recording captures everything on screen, including notifications from other apps. Nothing is captured while the screen
+is off, and the segment may end then. DRM and secure windows are black. The files stay on the machine that runs the
+daemon, unencrypted.
 
 How `android_app_logs` records:
 
@@ -99,7 +109,7 @@ When auto-unlock is configured for the controlled device, a locked phone is unlo
 unlock it.
 
 MCP annotations: `android_status`, `android_screenshot`, `android_list_elements`, `android_list_apps`,
-`android_wait_for` and `android_list_devices` are `readOnlyHint: true`, and so are `android_app_logs`,
+`android_wait_for`, `android_wait_for_device` and `android_list_devices` are `readOnlyHint: true`, and so are `android_app_logs`,
 `android_crash_reports` and `android_web_targets` when listed. "Read-only" means they do not change the screen; with
 auto-unlock on, three of them still unlock the phone first. `android_tap`, `android_tap_element`, `android_long_press`,
 `android_terminate_app` and `android_batch` carry `destructiveHint: true`, since what they hit can delete or send
@@ -127,7 +137,7 @@ on it.
 
 `steps` is a list of up to 20 objects `{"tool": <name>, ...parameters}`. Allowed tools: `android_tap`,
 `android_tap_element`, `android_long_press`, `android_swipe`, `android_type_text`, `android_press_button`,
-`android_launch_app`, `android_terminate_app`, `android_open_url`, `android_wait_for`, and `{"tool": "wait", "seconds": n}`
+`android_launch_app`, `android_terminate_app`, `android_open_url`, `android_wait_for`, `android_wait_for_device`, and `{"tool": "wait", "seconds": n}`
 (0 to 5). All parameters are checked first; if any is wrong, no step runs. Steps run in order and the batch stops at
 the first error or the first `android_tap_element` that taps nothing, naming the step. `then` applies once, after the
 last step (or where it stopped). `reuse_elements: true` lets `android_tap_element` reuse an element tree from the last

@@ -358,11 +358,13 @@ fn alert_check_after_actions_but_not_buttons_or_reads() {
 #[test]
 fn toolkit_tools_plus_wait_for_batch_and_devices() {
     let names: Vec<_> = tools().iter().map(|t| t.name.to_string()).collect();
-    assert_eq!(names.len(), 18);
+    assert_eq!(names.len(), 19);
     // the developer tools only with ANDROID_CONTROL_DEV_TOOLS
-    let dev: Vec<_> = tools_with(true).iter().skip(18).map(|t| t.name.to_string()).collect();
+    let dev: Vec<_> = tools_with(true).iter().skip(19).map(|t| t.name.to_string()).collect();
     assert_eq!(dev, DEV_TOOLS);
-    assert_eq!(tools_with(false).len(), 18);
+    assert_eq!(tools_with(false).len(), 19);
+    assert!(names.contains(&"android_wait_for_device".to_owned()));
+    assert!(tools_with(true).len() == 19 + DEV_TOOLS.len() && DEV_TOOLS.len() == 9);
     for n in [
         "android_status",
         "android_screenshot",
@@ -992,4 +994,191 @@ async fn a_field_mismatch_stops_the_batch_at_that_step() {
 fn a_blank_field_is_refused_not_ignored() {
     assert!(to_request("android_type_text", &args(json!({"text": "a", "field": "   "}))).is_err());
     assert!(to_request("android_type_text", &args(json!({"text": "a", "field": ""}))).is_ok());
+}
+
+#[test]
+fn dev_tools_are_listed_only_when_switched_on() {
+    let off: Vec<_> = tools_with(false).iter().map(|t| t.name.to_string()).collect();
+    for n in ["android_record_start", "android_record_stop", "android_set_permission"] {
+        assert!(DEV_TOOLS.contains(&n) && !off.contains(&n.to_owned()), "{n}");
+        assert!(tools_with(true).iter().any(|t| t.name == n), "{n}");
+        assert!(!BATCH_TOOLS.contains(&n), "{n} is not a batch step");
+    }
+    assert!(BATCH_TOOLS.contains(&"android_wait_for_device"));
+}
+
+#[test]
+fn wait_for_device_takes_one_to_six_hundred_seconds() {
+    let req = |v: Value| to_request("android_wait_for_device", &args(v));
+    assert_eq!(req(json!({})).unwrap(), Request::WaitForDevice { timeout_ms: 60_000 });
+    assert_eq!(req(json!({"timeout": 1})).unwrap(), Request::WaitForDevice { timeout_ms: 1000 });
+    assert_eq!(req(json!({"timeout": 600})).unwrap(), Request::WaitForDevice { timeout_ms: 600_000 });
+    for bad in [json!({"timeout": 0}), json!({"timeout": 601}), json!({"timeout": -3}), json!({"timeout": "soon"})] {
+        assert!(req(bad.clone()).is_err(), "{bad}");
+    }
+    assert!(
+        check_args("android_wait_for_device", &args(json!({"timeout": 5, "then": "screenshot"})), &[], true).is_err()
+    );
+    // it may be a batch step, and its bounds are checked before any step runs
+    assert!(batch_steps(&args(json!({"steps": [{"tool": "android_wait_for_device", "timeout": 20}]}))).is_ok());
+    assert!(batch_steps(&args(json!({"steps": [{"tool": "android_tap", "x": 1, "y": 1}, {"tool": "android_wait_for_device", "timeout": 9999}]}))).is_err());
+}
+
+#[test]
+fn record_start_bounds_and_size_pattern() {
+    let req = |v: Value| to_request("android_record_start", &args(v));
+    assert_eq!(req(json!({})).unwrap(), Request::RecordStart { max_seconds: 180, bit_rate_mbps: 8, size: None });
+    assert_eq!(
+        req(json!({"max_seconds": 5, "bit_rate_mbps": 20, "size": "720x1280"})).unwrap(),
+        Request::RecordStart { max_seconds: 5, bit_rate_mbps: 20, size: Some("720x1280".into()) }
+    );
+    assert!(req(json!({"max_seconds": 1800, "bit_rate_mbps": 1})).is_ok());
+    for bad in [
+        json!({"max_seconds": 4}),
+        json!({"max_seconds": 1801}),
+        json!({"max_seconds": 10.5}),
+        json!({"max_seconds": -1}),
+        json!({"bit_rate_mbps": 0}),
+        json!({"bit_rate_mbps": 21}),
+        json!({"size": "720x1280; reboot"}),
+        json!({"size": "$(id)x100"}),
+        json!({"size": "720"}),
+        json!({"size": "0x0"}),
+        json!({"size": "720x1280x2"}),
+        json!({"size": "+720x1280"}),
+        json!({"size": "720x1280\nreboot"}),
+        json!({"size": "99999x100"}),
+    ] {
+        assert!(req(bad.clone()).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn record_stop_path_must_be_an_absolute_directory() {
+    let req = |v: Value| to_request("android_record_stop", &args(v));
+    assert_eq!(req(json!({})).unwrap(), Request::RecordStop { path: None });
+    assert_eq!(req(json!({"path": "/tmp/rec"})).unwrap(), Request::RecordStop { path: Some("/tmp/rec".into()) });
+    for bad in ["rec", "~/rec", "/tmp/../etc", "/tmp/a\nb", "/tmp/a\0b"] {
+        assert!(req(json!({"path": bad})).is_err(), "{bad:?}");
+    }
+    // text with shell syntax is only ever a directory name on this machine, never part of a command
+    assert!(req(json!({"path": "/tmp/x; rm -rf /"})).is_ok());
+}
+
+#[test]
+fn set_permission_pattern_and_injection() {
+    let req = |v: Value| to_request("android_set_permission", &args(v));
+    let ok = req(json!({"app": "Settings", "permission": "POST_NOTIFICATIONS", "state": "grant"})).unwrap();
+    assert_eq!(
+        ok,
+        Request::SetPermission {
+            app: "Settings".into(),
+            permission: "POST_NOTIFICATIONS".into(),
+            state: protocol::PermissionState::Grant
+        }
+    );
+    assert!(req(json!({"app": "x", "permission": "android.permission.CAMERA", "state": "revoke"})).is_ok());
+    assert_eq!(protocol::normalize_permission("POST_NOTIFICATIONS").unwrap(), "android.permission.POST_NOTIFICATIONS");
+    assert_eq!(protocol::normalize_permission("com.example.PERM").unwrap(), "com.example.PERM");
+    for bad in [
+        "x; rm -rf /",
+        "a b",
+        "$(reboot)",
+        "`id`",
+        "a|b",
+        "a&b",
+        "a'b",
+        "a\"b",
+        "",
+        " ",
+        ".",
+        "a..b",
+        "é",
+        "a\nb",
+        "-x",
+    ] {
+        let r = req(json!({"app": "x", "permission": bad, "state": "grant"}));
+        // "-x" is letters and a dash: refused as well
+        assert!(r.is_err(), "{bad:?}");
+    }
+    assert!(req(json!({"app": "x", "permission": "CAMERA", "state": "allow"})).is_err());
+    assert!(req(json!({"app": "x", "permission": "CAMERA"})).is_err());
+    // the app is only ever a name to resolve (the daemon takes a package or a listed name), whatever it holds
+    assert!(req(json!({"app": "x; rm -rf /", "permission": "CAMERA", "state": "grant"})).is_ok());
+}
+
+/// The new requests reach the daemon with the fields the tools were given
+#[tokio::test]
+async fn new_tools_send_their_requests_to_the_daemon() {
+    let socket = PathBuf::from(format!("/tmp/actl-new-tools-{}.sock", std::process::id()));
+    let server = McpServer { socket: socket.clone(), task: false, lease: None };
+    let replies = vec![
+        Response::text("The phone is ready"),
+        Response::text("Granted"),
+        Response::text("Recording started"),
+        Response::text("Stopped"),
+    ];
+    let (seen, results) = tokio::time::timeout(Duration::from_secs(6), async {
+        tokio::join!(fake_daemon(&socket, replies), async {
+            let mut out = Vec::new();
+            out.push(call_on(&server, "android_wait_for_device", json!({"timeout": 5})).await);
+            // the developer tools' requests as the tools build them (the switch is the environment's, not touched here)
+            for (name, a) in [
+                ("android_set_permission", json!({"app": "Notes", "permission": "CAMERA", "state": "revoke"})),
+                ("android_record_start", json!({"max_seconds": 60, "size": "720x1280"})),
+                ("android_record_stop", json!({"path": "/tmp/recs"})),
+            ] {
+                let req = to_request(name, &args(a)).unwrap();
+                out.push(to_result(server.call(&req).await));
+            }
+            out
+        })
+    })
+    .await
+    .unwrap();
+    std::fs::remove_file(socket).unwrap();
+    assert_eq!(
+        seen[0],
+        json!({"op": "wait_for_device", "timeout_ms": 5000, "cancel_on_close": true, "lang": seen[0]["lang"]})
+    );
+    assert_eq!(seen[1]["op"], "set_permission");
+    assert_eq!(
+        (seen[1]["app"].as_str(), seen[1]["permission"].as_str(), seen[1]["state"].as_str()),
+        (Some("Notes"), Some("CAMERA"), Some("revoke"))
+    );
+    assert_eq!(seen[2]["op"], "record_start");
+    assert_eq!(
+        (seen[2]["max_seconds"].as_u64(), seen[2]["bit_rate_mbps"].as_u64(), seen[2]["size"].as_str()),
+        (Some(60), Some(8), Some("720x1280"))
+    );
+    assert_eq!((seen[3]["op"].as_str(), seen[3]["path"].as_str()), (Some("record_stop"), Some("/tmp/recs")));
+    assert!(results.iter().all(|r| r.is_error != Some(true)), "{results:?}");
+}
+
+/// Without the switch the three developer tools are refused, and nothing is sent
+#[tokio::test]
+async fn dev_tools_refuse_without_the_switch() {
+    if dev_tools_enabled() {
+        return;
+    }
+    let server = McpServer { socket: PathBuf::from("/tmp/actl-no-such.sock"), task: false, lease: None };
+    for (name, a) in [
+        ("android_record_start", json!({})),
+        ("android_record_stop", json!({})),
+        ("android_set_permission", json!({"app": "x", "permission": "CAMERA", "state": "grant"})),
+    ] {
+        let r = call_on(&server, name, a).await;
+        assert_eq!(r.is_error, Some(true), "{name}");
+        assert!(text_of(&r).contains("ANDROID_CONTROL_DEV_TOOLS=1"), "{name}");
+    }
+}
+
+#[test]
+fn an_older_daemon_is_explained_for_the_new_tools() {
+    let wait = Request::WaitForDevice { timeout_ms: 5000 };
+    assert!(refused_as_unknown(&wait, "malformed request: unknown variant `wait_for_device`, expected one of"));
+    assert!(!refused_as_unknown(&wait, "something else"));
+    actl_l10n::with_lang(actl_l10n::Lang::En, || {
+        assert!(older_daemon_message_for(&wait).contains("doesn't know this tool"));
+    });
 }

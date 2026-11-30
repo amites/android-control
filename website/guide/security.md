@@ -30,14 +30,16 @@ This page has the essentials. What is stored, who can reach it and the details o
 
 ## Developer tools {#developer-tools}
 
-`ANDROID_CONTROL_DEV_TOOLS=1` adds six tools that reach well beyond the screen. Turn them on for the work that needs them and off again afterwards.
+`ANDROID_CONTROL_DEV_TOOLS=1` adds nine tools that reach well beyond the screen. Turn them on for the work that needs them and off again afterwards.
 
 - `android_web_eval` runs JavaScript in any debuggable Chrome tab or WebView: it can read cookies that aren't HttpOnly and `localStorage`, and send requests as the logged-in user.
 - `android_install_app` accepts any `.apk` path the daemon's user can read.
 - `android_app_logs` reads logcat for every process and `android_crash_reports` returns crash and ANR reports; both go into the agent's context and can contain private data.
 - `android_uninstall_app` deletes an app and its data; a system app only when given by its exact package name.
-- In a task limited to some apps, every `android_web_eval` asks you first: which app owns a debugging socket can't be proven without root.
-- **The switch is not a permission boundary.** It only decides whether the MCP server offers these tools; the daemon accepts the requests from anyone who can reach the control socket.
+- `android_record_start` and `android_record_stop` record the screen: everything on it, including notifications from other apps. Nothing is captured while the screen is off, and the segment may end then. DRM and secure windows are black. The recorder runs on the phone and keeps going if the cable is unplugged. `android_record_stop` copies the segments to a directory on the daemon's machine (files mode 0600, never overwriting) and deletes them from the phone. The files are not encrypted. A recording is large: about 60 MB per minute at the default 8 Mbps, up to roughly 4.5 GB at 20 Mbps for 30 minutes. It is written to the phone's `/data/local/tmp` first and then copied; free space is not checked on either side. If the copy fails, the recording stays on the phone for another `android_record_stop`.
+- `android_set_permission` grants or revokes a runtime permission of any installed app (`pm grant` / `pm revoke`). Revoking kills the app's process. It is meant for test builds; appops are not supported.
+- In a task limited to some apps, recording (and saving to a directory you didn't leave to the default) and `android_set_permission` always ask you first, and so does every `android_web_eval`. Which app owns a debugging socket can't be proven without root.
+- **The switch is not a permission boundary.** It only hides these tools in the MCP server; the daemon's control socket accepts these requests from any process running as the same user (or root), with the switch off.
 
 ## Disclaimer
 

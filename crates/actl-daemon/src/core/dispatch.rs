@@ -117,6 +117,27 @@ impl Daemon {
         }
     }
 
+    /// Waits while the task of `admission` is paused or taken over, until the tasks let `req` through (or refuse it).
+    /// For the lanes that take no device lock to wait on
+    async fn still_admitted(
+        &self,
+        admission: &crate::tasks::Admission,
+        req: &Request,
+        queued_at: &mut Instant,
+        gone: &mut Option<tokio::sync::oneshot::Receiver<()>>,
+    ) -> Result<(), Response> {
+        loop {
+            match self.tasks.still(admission, req) {
+                crate::tasks::Still::Admitted => return Ok(()),
+                crate::tasks::Still::Refused(r) => return Err(r),
+                crate::tasks::Still::Wait(t) => {
+                    t.wait_running(gone).await?;
+                    *queued_at = Instant::now();
+                }
+            }
+        }
+    }
+
     /// What an action of a scoped task touches, then [`crate::tasks::Task::check_scope`]. The device lock is only held
     /// to look it up, not while the user decides (the user may take over meanwhile)
     async fn scope_gate(
@@ -336,22 +357,14 @@ impl Daemon {
                     }
                 }
             }
-            // an install can take minutes and doesn't hold the device lock; installs queue among themselves
+            // an install or copying a recording can take minutes and doesn't hold the device lock; installs queue among
+            // themselves
             Lane::Install => {
                 if ctx.gone.as_mut().is_some_and(|g| g.try_recv().is_ok()) {
                     return cancelled();
                 }
-                loop {
-                    match self.tasks.still(admission, &req) {
-                        crate::tasks::Still::Admitted => break,
-                        crate::tasks::Still::Refused(r) => return r,
-                        crate::tasks::Still::Wait(t) => {
-                            if let Err(r) = t.wait_running(&mut ctx.gone).await {
-                                return r;
-                            }
-                            queued_at = Instant::now();
-                        }
-                    }
+                if let Err(r) = self.still_admitted(admission, &req, &mut queued_at, &mut ctx.gone).await {
+                    return r;
                 }
                 let (device, pass) = {
                     let g = self.inner.lock().await;
@@ -362,14 +375,21 @@ impl Daemon {
                         return Response::error(actl_l10n::tr!("手机未连接", "Phone not connected"));
                     };
                     // long: a switch is refused while it runs, rather than waiting minutes for it
-                    match self.gate.admit(Some(crate::admission::Long::Install)) {
+                    let long = match req {
+                        Request::RecordStop { .. } => crate::admission::Long::Recording,
+                        _ => crate::admission::Long::Install,
+                    };
+                    match self.gate.admit(Some(long)) {
                         Ok(p) => (device, p),
                         Err(e) => return Response::error(e).with_failure(Delivery::NotSent, FailureStage::Preflight),
                     }
                 };
-                let Request::InstallApp { path } = req else { unreachable!("lane") };
-                // install_app clears the app lists itself once installed
-                return text(self.install_app(&device, &pass, &path).await);
+                return match req {
+                    // install_app clears the app lists itself once installed
+                    Request::InstallApp { path } => text(self.install_app(&device, &pass, &path).await),
+                    Request::RecordStop { path } => text(self.record_stop(&device, path.as_deref()).await),
+                    _ => unreachable!("lane"),
+                };
             }
             // the checks of this machine first, without the device lock; then the phone's, with it
             Lane::Doctor => {
@@ -394,17 +414,8 @@ impl Daemon {
                 if ctx.gone.as_mut().is_some_and(|g| g.try_recv().is_ok()) {
                     return cancelled();
                 }
-                loop {
-                    match self.tasks.still(admission, &req) {
-                        crate::tasks::Still::Admitted => break,
-                        crate::tasks::Still::Refused(r) => return r,
-                        crate::tasks::Still::Wait(t) => {
-                            if let Err(r) = t.wait_running(&mut ctx.gone).await {
-                                return r;
-                            }
-                            queued_at = Instant::now();
-                        }
-                    }
+                if let Err(r) = self.still_admitted(admission, &req, &mut queued_at, &mut ctx.gone).await {
+                    return r;
                 }
                 let mut g = self.inner.lock().await;
                 if let Err(r) = admit(&req, queued_at, &ctx, g.device.as_ref().map(|d| d.serial.as_str())) {
@@ -441,8 +452,42 @@ impl Daemon {
                         *self.last_action.lock().unwrap_or_else(|p| p.into_inner()) = Some(Instant::now());
                         text(r.map(|()| actl_l10n::trf!("已卸载 {bid}", "Uninstalled {bid}")).map_err(Into::into))
                     }
+                    Request::RecordStart { max_seconds, bit_rate_mbps, size } => {
+                        drop(g);
+                        text(self.record_start(&device, max_seconds, bit_rate_mbps, size.as_deref()).await)
+                    }
+                    Request::SetPermission { app, permission, state } => {
+                        let pkg = match self.resolve_app(&mut g, &app).await {
+                            Ok(p) => p,
+                            Err(e) => return text(Err(e)),
+                        };
+                        drop(g);
+                        let grant = state == crate::protocol::PermissionState::Grant;
+                        let r = self.set_permission_on(&device, &pkg, &permission, grant).await;
+                        // revoking ends the app's process: what was read of the screen is out of date
+                        let mut g = self.inner.lock().await;
+                        if pass.current() {
+                            g.elements_cache = None;
+                            g.swiped_tree = None;
+                        }
+                        drop(g);
+                        text(r)
+                    }
                     _ => unreachable!("lane"),
                 };
+            }
+            // waits on the daemon's own state, without any lock
+            Lane::WaitDevice => {
+                if ctx.gone.as_mut().is_some_and(|g| g.try_recv().is_ok()) {
+                    return cancelled();
+                }
+                if let Err(r) = self.still_admitted(admission, &req, &mut queued_at, &mut ctx.gone).await {
+                    return r;
+                }
+                let Request::WaitForDevice { timeout_ms } = req else { unreachable!("lane") };
+                return self
+                    .wait_for_device(Duration::from_millis(timeout_ms), ctx.expect_serial.as_deref(), &mut ctx.gone)
+                    .await;
             }
             Lane::Device => {}
         }
@@ -661,6 +706,10 @@ impl Daemon {
             | Request::Doctor
             | Request::CrashReports { .. }
             | Request::UninstallApp { .. }
+            | Request::SetPermission { .. }
+            | Request::RecordStart { .. }
+            | Request::RecordStop { .. }
+            | Request::WaitForDevice { .. }
             | Request::WebTargets
             | Request::WebEval { .. }
             | Request::TaskOpen { .. }
@@ -690,8 +739,10 @@ pub(super) enum Lane {
     Snapshot,
     /// the developer tools' page requests: their own lock
     Web,
-    /// no device lock; installs queue among themselves
+    /// no device lock; installs queue among themselves (also copying a screen recording)
     Install,
+    /// waiting for the phone to be ready: the snapshot only, no lock
+    WaitDevice,
     /// `doctor`: this machine's checks without the device lock, the phone's with it
     Doctor,
     /// adb streams of their own (crash reports, uninstalling), without the device lock
@@ -710,9 +761,13 @@ pub(super) fn lane(req: &Request) -> Lane {
     match req {
         Request::Daemon => Lane::Snapshot,
         Request::WebTargets | Request::WebEval { .. } => Lane::Web,
-        Request::InstallApp { .. } => Lane::Install,
+        Request::InstallApp { .. } | Request::RecordStop { .. } => Lane::Install,
+        Request::WaitForDevice { .. } => Lane::WaitDevice,
         Request::Doctor => Lane::Doctor,
-        Request::CrashReports { .. } | Request::UninstallApp { .. } => Lane::Apart,
+        Request::CrashReports { .. }
+        | Request::UninstallApp { .. }
+        | Request::SetPermission { .. }
+        | Request::RecordStart { .. } => Lane::Apart,
         Request::TaskOpen { .. }
         | Request::TaskEvents { .. }
         | Request::TaskList
@@ -885,6 +940,7 @@ pub(super) fn admit(
 /// 参数检查（与设备无关，不必拿锁）
 pub(super) fn check_request(req: &Request) -> Result<(), String> {
     req.check_required_text()?;
+    req.check_values()?;
     match req {
         Request::ScrollCollect(scan)
             if !(1..=crate::protocol::MAX_SEARCH_SCROLLS).contains(&scan.max_scrolls)

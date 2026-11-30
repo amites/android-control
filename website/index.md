@@ -22,7 +22,7 @@ hero:
 features:
   - icon: { src: /icons/tools.svg, width: 32, height: 32 }
     title: Tools for agents
-    details: Screenshots, the element tree, tap by text or resource id, swipe, typing, Back and Home, apps, waiting for text, multi-step batches. 18 MCP tools; actions can return the settled screen
+    details: Screenshots, the element tree, tap by text or resource id, swipe, typing, Back and Home, apps, waiting for text, multi-step batches. 19 MCP tools; actions can return the settled screen
   - icon: { src: /icons/nothing-installed.svg, width: 32, height: 32 }
     title: Nothing installed on the phone
     details: USB debugging and the adb server are all it needs. The optional scrcpy-server is pushed to /data/local/tmp and run from there, and only after you opt in

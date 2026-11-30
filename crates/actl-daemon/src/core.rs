@@ -43,6 +43,7 @@ mod persist;
 #[cfg(test)]
 pub(crate) mod tests;
 mod unlock;
+mod wait;
 
 pub use persist::Persisted;
 
@@ -329,6 +330,8 @@ pub struct Daemon {
     pub(crate) probed: crate::devices::Probed,
     /// New at every start ([`InstanceIdentity::boot_id`])
     pub(crate) boot_id: String,
+    /// One screen recording start or stop at a time ([`crate::record`])
+    pub(crate) record_lock: tokio::sync::Mutex<()>,
     /// Work on the device without the device lock, and switching devices ([`crate::admission`])
     pub(crate) gate: Arc<crate::admission::Gate>,
     /// Held while the selected device changes, and while a task is opened (docs/dev/multi-instance.md 4.1):
@@ -448,6 +451,7 @@ impl Daemon {
             last_action: std::sync::Mutex::new(None),
             probed: Default::default(),
             boot_id: uuid::Uuid::new_v4().to_string(),
+            record_lock: tokio::sync::Mutex::new(()),
             gate: Arc::default(),
             select_latch: tokio::sync::Mutex::new(()),
             claimed: std::sync::Mutex::new(None),

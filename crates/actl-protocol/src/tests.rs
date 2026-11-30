@@ -253,3 +253,24 @@ fn newer_input_fields_are_optional_on_the_wire() {
     let wire = serde_json::to_value(Outcome { target: Some(Box::new(target)), ..Default::default() }).unwrap();
     assert_eq!(wire["target"], serde_json::json!({"kind": "TextField"}));
 }
+
+/// New requests parse without their optional fields (an older client's, or a short hand-written one) and keep a
+/// default request off the wire
+#[test]
+fn recording_and_wait_requests_default_their_fields() {
+    let r: Request = serde_json::from_str(r#"{"op":"record_start"}"#).unwrap();
+    assert_eq!(r, Request::RecordStart { max_seconds: 180, bit_rate_mbps: 8, size: None });
+    assert_eq!(serde_json::to_string(&r).unwrap(), r#"{"op":"record_start","max_seconds":180,"bit_rate_mbps":8}"#);
+    let r: Request = serde_json::from_str(r#"{"op":"record_stop"}"#).unwrap();
+    assert_eq!(r, Request::RecordStop { path: None });
+    let r: Request = serde_json::from_str(r#"{"op":"wait_for_device"}"#).unwrap();
+    assert_eq!(r, Request::WaitForDevice { timeout_ms: 60_000 });
+    let r: Request =
+        serde_json::from_str(r#"{"op":"set_permission","app":"a","permission":"CAMERA","state":"grant"}"#).unwrap();
+    assert_eq!(
+        r,
+        Request::SetPermission { app: "a".into(), permission: "CAMERA".into(), state: PermissionState::Grant }
+    );
+    assert_eq!(parse_record_size("720X1280"), Ok((720, 1280)));
+    assert!(parse_record_size("720x1280x1").is_err() && parse_record_size("0x1280").is_err());
+}

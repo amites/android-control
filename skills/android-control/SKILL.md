@@ -30,7 +30,8 @@ and they change with the screen orientation.
 6. **Combine read-back with `then`.** Pass `then: "elements"` or `then: "screenshot"` on action tools so the daemon waits
    for the screen to settle and returns the new state in the same call.
 7. **Wait instead of polling.** `android_wait_for` (`state: "appeared"` or `"disappeared"`) instead of looping on
-   screenshots.
+   screenshots. After the cable was unplugged and replugged, or the phone or daemon restarted, use
+   `android_wait_for_device` (up to 600 s) instead of polling `android_status`; it sends no input and doesn't unlock.
 8. **Batch predictable sequences.** `android_batch` for menu drills, keypad entry (`one_gesture: true`) and known forms.
 9. **Name the field when typing.** `android_type_text` types into whatever has focus. For passwords, and anywhere a
    wrong field would matter, pass `field` (at least 3 characters): if another field has focus, nothing is

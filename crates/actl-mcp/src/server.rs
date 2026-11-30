@@ -91,6 +91,9 @@ impl ServerHandler for McpServer {
     }
 }
 
+/// Seconds a call adds to the time a `WaitForDevice` was given, for the daemon to answer in
+const WAIT_SLACK_SECS: u64 = 30;
+
 /// The operations a daemon older than the `field` check can't parse: typing guarded by `field`
 const GUARDED_OPS: [&str; 2] = ["type_text_into", "replace_text_in"];
 
@@ -99,9 +102,34 @@ pub(crate) fn refused_as_unknown(req: &Request, message: &str) -> bool {
     let op = match req {
         Request::TypeTextInto { .. } => GUARDED_OPS[0],
         Request::ReplaceTextIn { .. } => GUARDED_OPS[1],
+        Request::WaitForDevice { .. } => NEW_OPS[0],
+        Request::RecordStart { .. } => NEW_OPS[1],
+        Request::RecordStop { .. } => NEW_OPS[2],
+        Request::SetPermission { .. } => NEW_OPS[3],
         _ => return false,
     };
     message.contains("unknown variant") && message.contains(op)
+}
+
+/// The operations a daemon older than the wait, recording and permission tools can't parse
+const NEW_OPS: [&str; 4] = ["wait_for_device", "record_start", "record_stop", "set_permission"];
+
+/// What a request says when the running daemon is older than this binary and refused it as an unknown operation
+pub(crate) fn older_daemon_message_for(req: &Request) -> String {
+    if matches!(
+        req,
+        Request::WaitForDevice { .. }
+            | Request::RecordStart { .. }
+            | Request::RecordStop { .. }
+            | Request::SetPermission { .. }
+    ) {
+        return actl_l10n::tr!(
+            "正在运行的守护进程比这个程序旧,不认识这个工具,什么都没做;运行 android-control service restart 重启服务后再试",
+            "The running daemon is older than this binary and doesn't know this tool, so nothing was done; restart the service with android-control service restart and try again"
+        )
+        .into();
+    }
+    older_daemon_message()
 }
 
 /// What a guarded typing request says when the running daemon is older than this binary
@@ -256,7 +284,7 @@ impl McpServer {
         .into())
     }
 
-    async fn call(&self, req: &Request) -> Response {
+    pub(crate) async fn call(&self, req: &Request) -> Response {
         self.call_on(req, None).await
     }
 
@@ -264,14 +292,20 @@ impl McpServer {
     async fn call_on(&self, req: &Request, expect_serial: Option<&str>) -> Response {
         // 守护进程正忙（例如在自动解锁）时会排队；最多等 150 秒，免得 agent 一直挂着。An install uploads the package and
         // can take several minutes on its own
-        let wait = if matches!(req, Request::InstallApp { .. }) { 660 } else { 150 };
+        // Copying a recording is as long; a wait for the phone lasts as long as it was asked to, and a little more
+        let wait = match req {
+            Request::InstallApp { .. } | Request::RecordStop { .. } => 660,
+            Request::WaitForDevice { timeout_ms } => timeout_ms / 1000 + WAIT_SLACK_SECS,
+            _ => 150,
+        };
         // in a task the daemon holds calls while the user has paused or taken over, as long as that takes
         let wait = (!protocol::in_task()).then(|| Duration::from_secs(wait));
         let answer = protocol::exchange_on(&self.socket, req, wait, expect_serial, None, None).await;
         if let Ok(Response::Error { message, .. }) = &answer
             && refused_as_unknown(req, message)
         {
-            return Response::error(older_daemon_message()).with_failure(Delivery::NotSent, FailureStage::Preflight);
+            return Response::error(older_daemon_message_for(req))
+                .with_failure(Delivery::NotSent, FailureStage::Preflight);
         }
         answer.unwrap_or_else(|e| {
             let reason = e.source;

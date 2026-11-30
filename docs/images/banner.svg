@@ -16,6 +16,6 @@
   <g font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
     <text x="340" y="140" font-size="68" font-weight="800" fill="#a3e635">android-control</text>
     <text x="340" y="198" font-size="34" font-weight="600" fill="#ffffff">Let AI agents use a real Android phone</text>
-    <text x="340" y="246" font-size="22" fill="#ecfccb" fill-opacity=".85">USB · adb · uiautomator · scrcpy-server · 18 MCP tools · one Rust binary</text>
+    <text x="340" y="246" font-size="22" fill="#ecfccb" fill-opacity=".85">USB · adb · uiautomator · scrcpy-server · 19 MCP tools · one Rust binary</text>
   </g>
 </svg>

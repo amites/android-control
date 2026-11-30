@@ -44,3 +44,11 @@
   When the content is a web page, reading the DOM is cheaper and more accurate than a screenshot. WebViews appear only in
   apps that enable WebView debugging (debug builds, or apps calling `setWebContentsDebuggingEnabled`). A script can
   change the page or submit forms: take the same care as with taps.
+- **`android_record_start` / `android_record_stop`:** start records the screen on the phone itself, so it keeps going if
+  the cable is unplugged (`max_seconds` 5 to 1800, one file per 180 s). Stop, even after a reconnect or a daemon restart,
+  copies the segments to a directory on the daemon's machine (`path`, or `recordings/<UTC time>/` in the data directory);
+  they are separate MP4 files, not joined. It captures everything on screen, including other apps' notifications;
+  nothing is captured while the screen is off; DRM and secure windows are black; files are not encrypted. Tell the user
+  before recording.
+- **`android_set_permission`:** `pm grant` / `pm revoke` of a runtime permission (a full name or a bare one such as
+  `POST_NOTIFICATIONS`) for test builds. Revoking kills the app's process. No appops. Confirm with the user first.

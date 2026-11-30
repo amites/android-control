@@ -87,7 +87,7 @@ w(pub+"/og.svg",f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 63
     <text x="80" y="318" font-size="50" font-weight="700" fill="#ffffff">Let AI agents use a real</text>
     <text x="80" y="382" font-size="50" font-weight="700" fill="#ffffff">Android phone</text>
     <text x="80" y="462" font-size="28" fill="{PALE}" fill-opacity=".85">USB · adb · uiautomator · scrcpy-server</text>
-    <text x="80" y="504" font-size="28" fill="{PALE}" fill-opacity=".85">18 MCP tools · one Rust binary</text>
+    <text x="80" y="504" font-size="28" fill="{PALE}" fill-opacity=".85">19 MCP tools · one Rust binary</text>
   </g>
 </svg>''')
 # README banner (self-contained, readable on GitHub light and dark)
@@ -99,7 +99,7 @@ w(W+"/docs/images/banner.svg",f'''<svg xmlns="http://www.w3.org/2000/svg" viewBo
   <g font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
     <text x="340" y="140" font-size="68" font-weight="800" fill="{LIME}">android-control</text>
     <text x="340" y="198" font-size="34" font-weight="600" fill="#ffffff">Let AI agents use a real Android phone</text>
-    <text x="340" y="246" font-size="22" fill="{PALE}" fill-opacity=".85">USB · adb · uiautomator · scrcpy-server · 18 MCP tools · one Rust binary</text>
+    <text x="340" y="246" font-size="22" fill="{PALE}" fill-opacity=".85">USB · adb · uiautomator · scrcpy-server · 19 MCP tools · one Rust binary</text>
   </g>
 </svg>''')
 w(pub+"/site.webmanifest",'''{

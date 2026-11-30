@@ -19,7 +19,7 @@ android-control service restart
 | Variable | Default | Meaning |
 |---|---|---|
 | `ANDROID_CONTROL_LANG` | `en` | Language of tool descriptions and results, CLI output, logs and notifications: `en` or `zh`. The MCP server and the CLI send their own setting with each request; logs and notifications follow the daemon's |
-| `ANDROID_CONTROL_DEV_TOOLS` | off | `1` adds the six [developer tools](./tools#developer-tools-opt-in): logcat, crash reports, APK install, uninstall, web targets and JavaScript in web pages. Read [Security](./security#developer-tools) first |
+| `ANDROID_CONTROL_DEV_TOOLS` | off | `1` adds the nine [developer tools](./tools#developer-tools-opt-in): logcat, crash reports, APK install, uninstall, web targets, screen recording (start and stop), permission grant and revoke and JavaScript in web pages. Read [Security](./security#developer-tools) first |
 | `ANDROID_CONTROL_INSTANCE` | empty | Like `--instance`: the named [instance](./instances) the CLI and the MCP server use; without it, the default instance |
 | `HTTP_PROXY` / `HTTPS_PROXY` | direct | Proxy for downloading scrcpy-server and sending notifications. `NO_PROXY` as usual |
 
