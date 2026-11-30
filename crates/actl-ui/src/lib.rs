@@ -33,7 +33,10 @@ mod uiautomator;
 
 pub use keyguard::{KeyguardLook, keyguard_look, keyguard_message, system_ui_package};
 pub use parse::{parse, parse_tree};
-pub use query::{MatchMode, Selector, field_values, filter, find, find_matching, find_shown, find_shown_matching};
+pub use query::{
+    FULL_TEXT_MAX, MatchMode, Selector, field_values, filter, find, find_matching, find_shown, find_shown_matching,
+    shorten,
+};
 pub use uiautomator::{SYSTEM_UI, short_id};
 
 /// Interaction state of a node, as Android reports it. Defaults to enabled and nothing else, which is what a node

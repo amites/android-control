@@ -136,6 +136,7 @@ pub fn to_request(name: &str, args: &Map<String, Value>) -> Result<Request, Stri
             limit: a.u_or("limit", 150)?,
             max_age_ms: 0,
             keep_locked: false,
+            full_text: a.b_or("full_text", false)?,
         },
         "android_scroll_collect" => {
             let limit = a.u_or("limit", protocol::MAX_SCROLL_ROWS)?;
@@ -178,10 +179,21 @@ pub fn to_request(name: &str, args: &Map<String, Value>) -> Result<Request, Stri
         "android_type_text" => {
             let text = a.s("text")?;
             let submit = a.b_or("submit", false)?;
-            if a.b_or("replace", false)? {
-                Request::ReplaceText { text, submit }
-            } else {
-                Request::TypeText { text, submit }
+            // an empty `field` names nothing: no check. One of only spaces is a mistake, refused below as too short
+            let given = a.s_or("field", "")?;
+            let field = (!given.is_empty()).then(|| given.trim().to_owned());
+            if field.as_ref().is_some_and(|f| f.chars().count() < protocol::MIN_FIELD_LEN) {
+                return Err(actl_l10n::trf!(
+                    "field 至少要 {} 个字符,什么都没输;写标签或 id 的一部分,或 password",
+                    "field needs at least {} characters, nothing typed; give a part of the label or id, or password",
+                    protocol::MIN_FIELD_LEN
+                ));
+            }
+            match (a.b_or("replace", false)?, field) {
+                (true, None) => Request::ReplaceText { text, submit },
+                (true, Some(field)) => Request::ReplaceTextIn { text, submit, field },
+                (false, None) => Request::TypeText { text, submit },
+                (false, Some(field)) => Request::TypeTextInto { text, submit, field },
             }
         }
         "android_press_button" => Request::PressButton { button: a.s("button")? },

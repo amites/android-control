@@ -92,6 +92,7 @@ The control page's own finger is a person's and is never refused. Unlock such a 
 - **"The daemon is busy and this action waited in the queue for more than 30 seconds, so it was dropped"**: rather than tap a screen that changed meanwhile. Take a screenshot and try again.
 - **Taps do nothing**: a system dialog may cover the screen; the tool result says so. Or the app ignores `input tap`: with scrcpy-server, taps go through the live finger instead.
 - **"Screen just rotated (coordinates for A x B, now C x D): look at the screen again"**: take a new screenshot.
+- **Text went into the wrong field**: `android_type_text` types into whatever has focus, and tapping a field raises the keyboard and shifts the layout, so a tap at earlier coordinates can land elsewhere. The result names the field the text went into. Tap fields with `android_tap_element`, and pass `field` (for example `password`) to `android_type_text`, especially in `android_batch`: it types nothing when another field has focus.
 - **Coordinates are slightly off**: points become whole pixels on the phone and back, so a position can be off by up to about 0.4% of the screen.
 
 ## The control page

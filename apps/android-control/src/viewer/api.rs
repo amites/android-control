@@ -233,7 +233,13 @@ pub(super) async fn apps(ctx: &Ctx, system: bool) -> Result<Value, String> {
 /// `{ elements: [{ type, label, x, y, width, height }] }`, `x`/`y` the top-left corner in points
 /// `keep_locked`: a read-only visitor, for whom a locked phone isn't unlocked
 pub(super) async fn elements(ctx: &Ctx, filter: &str, keep_locked: bool) -> Result<Value, String> {
-    let req = Request::ListElements { filter: filter.to_owned(), limit: ELEMENT_LIMIT, max_age_ms: 0, keep_locked };
+    let req = Request::ListElements {
+        filter: filter.to_owned(),
+        limit: ELEMENT_LIMIT,
+        max_age_ms: 0,
+        keep_locked,
+        full_text: false,
+    };
     Ok(serde_json::to_value(element_list(data_of(&ctx.socket, req).await?)).expect("element list is JSON"))
 }
 

@@ -210,3 +210,46 @@ fn setup_step_and_removed_requests() {
         assert!(serde_json::from_str::<Request>(s).is_err(), "{s}");
     }
 }
+
+/// Typing guarded by `field` is its own operation: a daemon from before the check can't parse it, so it can't type
+/// without the check. Unguarded typing is what it always was
+#[test]
+fn guarded_typing_is_not_understood_by_an_older_daemon() {
+    /// The two requests as they were before the check
+    #[derive(serde::Deserialize)]
+    #[serde(tag = "op", rename_all = "snake_case")]
+    #[allow(dead_code)]
+    enum Before {
+        TypeText { text: String, submit: bool },
+        ReplaceText { text: String, submit: bool },
+    }
+    let guarded = Request::TypeTextInto { text: "x".into(), submit: false, field: "password".into() };
+    let v = serde_json::to_value(&guarded).unwrap();
+    assert_eq!(v["op"], "type_text_into");
+    assert!(serde_json::from_value::<Before>(v).is_err());
+    let guarded = Request::ReplaceTextIn { text: "x".into(), submit: false, field: "password".into() };
+    let v = serde_json::to_value(&guarded).unwrap();
+    assert_eq!(v["op"], "replace_text_in");
+    assert!(serde_json::from_value::<Before>(v.clone()).is_err());
+    assert_eq!(serde_json::from_value::<Request>(v).unwrap(), guarded);
+    let plain = serde_json::to_value(Request::TypeText { text: "x".into(), submit: true }).unwrap();
+    assert_eq!(plain, serde_json::json!({"op": "type_text", "text": "x", "submit": true}));
+    assert!(serde_json::from_value::<Before>(plain).is_ok());
+}
+
+/// Fields added later are left out when empty and optional when read, so older peers still parse each other
+#[test]
+fn newer_input_fields_are_optional_on_the_wire() {
+    let old: Request = serde_json::from_str(r#"{"op":"list_elements","filter":"","limit":5}"#).unwrap();
+    assert!(matches!(old, Request::ListElements { full_text: false, .. }));
+    let listed =
+        Request::ListElements { filter: String::new(), limit: 1, max_age_ms: 0, keep_locked: false, full_text: false };
+    assert!(serde_json::to_value(listed).unwrap().get("full_text").is_none());
+    let plain = serde_json::to_value(Outcome::default()).unwrap();
+    assert!(plain.get("target").is_none(), "{plain}");
+    let outcome: Outcome = serde_json::from_str(r#"{"field_verified":true}"#).unwrap();
+    assert_eq!(outcome.target, None);
+    let target = FieldTarget { kind: "TextField".into(), ..Default::default() };
+    let wire = serde_json::to_value(Outcome { target: Some(Box::new(target)), ..Default::default() }).unwrap();
+    assert_eq!(wire["target"], serde_json::json!({"kind": "TextField"}));
+}

@@ -96,6 +96,8 @@ fn is_zero(v: &f64) -> bool {
 
 /// Most taps [`Request::Tap`] makes in one go
 pub const MAX_TAP_COUNT: u32 = 10;
+/// The fewest characters a typing `field` may have: a shorter one would name almost any field
+pub const MIN_FIELD_LEN: usize = 3;
 
 fn one() -> u32 {
     1
@@ -146,6 +148,9 @@ pub enum Request {
         /// make the daemon enter the lock screen PIN)
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         keep_locked: bool,
+        /// Return labels whole (up to a few thousand characters) instead of cut short
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        full_text: bool,
     },
     /// Inspect successive visible viewports, leaving a matching element on screen.
     ScrollCollect(ScrollCollect),
@@ -195,6 +200,19 @@ pub enum Request {
     ReplaceText {
         text: String,
         submit: bool,
+    },
+    /// [`Request::TypeText`] that is only carried out when the focused field is the one `field` names. A separate
+    /// operation, so a daemon older than this check refuses it as unknown instead of typing without the check
+    TypeTextInto {
+        text: String,
+        submit: bool,
+        field: String,
+    },
+    /// [`Request::ReplaceText`] guarded by `field`, as [`Request::TypeTextInto`] guards typing
+    ReplaceTextIn {
+        text: String,
+        submit: bool,
+        field: String,
     },
     /// `home`, `back`, `recents`, `lock`, `volume_up`, `volume_down` or `enter`
     PressButton {
@@ -402,6 +420,8 @@ impl Request {
                 | Self::TapElement { .. }
                 | Self::TypeText { .. }
                 | Self::ReplaceText { .. }
+                | Self::TypeTextInto { .. }
+                | Self::ReplaceTextIn { .. }
                 | Self::Swipe { .. }
                 | Self::LongPress { .. }
         )
@@ -439,6 +459,8 @@ impl Request {
             | Self::Swipe { .. }
             | Self::TypeText { .. }
             | Self::ReplaceText { .. }
+            | Self::TypeTextInto { .. }
+            | Self::ReplaceTextIn { .. }
             | Self::PressButton { .. }
             | Self::Touch { .. }
             | Self::LaunchApp { .. }

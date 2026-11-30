@@ -15,7 +15,9 @@ layer is new. Credit for the original design and most of the code goes to its au
 
 Checked on one device so far, a Pixel 6 Pro on Android 17: status, doctor, screenshots, the element tree in portrait
 and landscape, tap by text, ASCII and Unicode typing, swipes, scroll-collect, launching apps, opening URLs, app names,
-H.264 video and the MJPEG fallback. Not yet exercised on a device: auto-unlock, the lock button, APK install, the
+H.264 video and the MJPEG fallback. It has also carried one long QA session of a real app through the MCP server
+(sign-in, permission dialogs, the notification shade, landscape), which is where the `field` check on
+`android_type_text` comes from. Not yet exercised on a device: auto-unlock, the lock button, APK install, the
 WebView tools, rotation during video, and other vendors' phones. Expect rough edges, and read
 [docs/dev/android-port.md](docs/dev/android-port.md) for what the port assumes. There are no releases yet: build from source.
 
@@ -108,7 +110,7 @@ phone in a browser, run `android-control viewer` (http://127.0.0.1:8200, log in 
 | `android_scroll_collect` | Scroll a list and collect its rows, or stop where some text shows up |
 | `android_tap` / `android_tap_element` | Tap by coordinates, or by text, resource id or kind |
 | `android_long_press` / `android_swipe` | Long-press; swipe (returns once the list stops moving) |
-| `android_type_text` | Type into the focused field, read it back, fix dropped characters; non-ASCII needs scrcpy-server |
+| `android_type_text` | Type into the focused field, read it back, fix dropped characters; names the field it typed into, and `field` refuses a different one; non-ASCII needs scrcpy-server |
 | `android_press_button` | `home`, `back`, `recents`, `lock`, `volume_up`, `volume_down`, `enter` |
 | `android_list_apps` / `android_launch_app` / `android_terminate_app` | List apps; launch or force-stop by display name or package name |
 | `android_open_url` | Open a URL or deep link |

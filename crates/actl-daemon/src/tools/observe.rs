@@ -5,6 +5,8 @@ use super::*;
 /// While a page shows a spinner, the tree is read again after this long (each read already waits for the screen to
 /// go idle)
 const LOADING_POLL: Duration = Duration::from_millis(200);
+/// Labels in the structured element list are cut at this many characters unless `full_text` is asked for
+const LABEL_CUT: usize = 200;
 /// Between two reads while waiting for a text: `uiautomator dump` itself takes a second or more
 const WAIT_POLL: Duration = Duration::from_millis(150);
 
@@ -71,6 +73,7 @@ impl Daemon {
         limit: usize,
         max_age: Duration,
         keep_locked: bool,
+        full_text: bool,
     ) -> crate::error::Result<(String, crate::protocol::Data)> {
         if keep_locked {
             // only looking (a read-only viewer): the PIN isn't typed for it. A lock state that can't be read stops
@@ -99,11 +102,12 @@ impl Daemon {
         let els = &tree.elements;
         let shown: Vec<&elements::Element> =
             if filter.is_empty() { els.iter().collect() } else { elements::filter(els, filter) };
-        let lines: Vec<_> = shown.iter().take(limit).map(|e| e.describe()).collect();
+        let lines: Vec<_> = shown.iter().take(limit).map(|e| e.describe_with(full_text)).collect();
+        let cut_note = cut_note(&shown[..shown.len().min(limit)], full_text);
         let matched_count = shown.len();
         let truncated = matched_count > limit;
         let data = crate::protocol::Data::Elements {
-            elements: shown.iter().take(limit).map(|e| element_data(e)).collect(),
+            elements: shown.iter().take(limit).map(|e| element_data(e, full_text)).collect(),
             matched_count: Some(matched_count),
             truncated: Some(truncated),
             incomplete: tree.incomplete.then_some(true),
@@ -120,7 +124,10 @@ impl Daemon {
         };
         let limited = snapshot_note(&tree);
         Ok((
-            if lines.is_empty() { no_elements_text(filter, els.len()) } else { lines.join("\n") } + &more + &limited,
+            if lines.is_empty() { no_elements_text(filter, els.len()) } else { lines.join("\n") }
+                + &more
+                + cut_note
+                + &limited,
             data,
         ))
     }
@@ -482,6 +489,70 @@ pub(super) fn wait_locked() -> crate::error::Error {
     .into()
 }
 
+/// Said once at the end of a listing that shortened a label (the cut itself shows as `…`)
+fn cut_note(listed: &[&elements::Element], full_text: bool) -> &'static str {
+    if full_text {
+        return if listed.iter().any(|e| e.over_full_text_max()) {
+            actl_l10n::tr!("\n(超过 4000 个字的文字被截断了)", "\n(Labels over 4000 characters were cut)")
+        } else {
+            ""
+        };
+    }
+    if !listed.iter().any(|e| e.shortened()) {
+        return "";
+    }
+    actl_l10n::tr!(
+        "\n(带 … 的文字被缩短了;加 full_text: true 可取完整文字)",
+        "\n(Labels marked with … were shortened; pass full_text: true to get them whole)"
+    )
+}
+
+#[cfg(test)]
+mod label_tests {
+    use super::*;
+
+    fn long(n: usize) -> elements::Element {
+        let screen = ScreenSize { width: 390.0, height: 844.0 };
+        let xml = format!(r#"<StaticText label="{}" x="0" y="0" width="300" height="40"/>"#, "ab".repeat(n / 2));
+        elements::parse_tree(&xml, screen).elements.remove(0)
+    }
+
+    /// A structured label is cut at [`LABEL_CUT`] and the cut shows; `full_text` gives it whole, up to the cap
+    #[test]
+    fn a_cut_label_ends_in_an_ellipsis_and_full_text_gives_it_whole() {
+        let short = element_data(&long(100), false);
+        assert_eq!(short.label.chars().count(), 100);
+        assert!(!short.label.ends_with('…'));
+        let cut = element_data(&long(730), false);
+        assert_eq!(cut.label.chars().count(), LABEL_CUT + 1);
+        assert!(cut.label.ends_with('…'));
+        let whole = element_data(&long(730), true);
+        assert_eq!(whole.label.chars().count(), 730);
+        assert!(!whole.label.ends_with('…'));
+        let capped = element_data(&long(elements::FULL_TEXT_MAX + 100), true);
+        assert_eq!(capped.label.chars().count(), elements::FULL_TEXT_MAX + 1);
+        assert!(capped.label.ends_with('…'));
+    }
+
+    /// The listing says once that labels were shortened, only when one was and only without `full_text`
+    #[test]
+    fn the_listing_says_when_labels_were_shortened() {
+        actl_l10n::with_lang(actl_l10n::Lang::En, || {
+            let (a, b) = (long(10), long(730));
+            assert_eq!(cut_note(&[&a], false), "");
+            let note = cut_note(&[&a, &b], false);
+            assert!(note.contains("full_text: true") && note.contains('…'), "{note}");
+            assert_eq!(cut_note(&[&a, &b], true), "");
+            let huge = long(elements::FULL_TEXT_MAX + 100);
+            let note = cut_note(&[&a, &huge], true);
+            assert!(note.contains("over 4000 characters"), "{note}");
+            assert!(b.describe_with(false).contains("(730 characters)"));
+            assert!(b.describe_with(true).contains(&"ab".repeat(365)));
+            assert!(!b.describe_with(true).contains('…'));
+        });
+    }
+}
+
 #[cfg(test)]
 mod wait_tests {
     use super::*;
@@ -683,12 +754,14 @@ pub(super) fn repeat_text(n: u32) -> String {
 }
 
 /// An element as data: the text it shows (its label, else its name, else its value) and its box
-pub(super) fn element_data(e: &elements::Element) -> ElementData {
+/// `full_text`: the label whole (up to [`elements::FULL_TEXT_MAX`] characters), else cut at [`LABEL_CUT`]. A cut label
+/// ends with `…`
+pub(super) fn element_data(e: &elements::Element, full_text: bool) -> ElementData {
     let text = [&e.label, &e.name, &e.value].into_iter().find(|s| !s.is_empty()).cloned().unwrap_or_default();
     let (w, h) = (e.size.0 as f64, e.size.1 as f64);
     ElementData {
         kind: e.kind.clone(),
-        label: text.chars().take(200).collect(),
+        label: elements::shorten(&text, if full_text { elements::FULL_TEXT_MAX } else { LABEL_CUT }),
         x: e.center.0 as f64 - w / 2.0,
         y: e.center.1 as f64 - h / 2.0,
         width: w,

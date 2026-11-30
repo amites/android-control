@@ -70,6 +70,8 @@ pub fn scope_check(req: &Request) -> Option<Check> {
         | Request::Swipe { .. }
         | Request::TypeText { .. }
         | Request::ReplaceText { .. }
+        | Request::TypeTextInto { .. }
+        | Request::ReplaceTextIn { .. }
         | Request::Touch { phase: TouchPhase::Down | TouchPhase::Move, .. } => Some(Check::Foreground),
         Request::WebEval { .. } => Some(Check::Page),
         Request::InstallApp { path } => {

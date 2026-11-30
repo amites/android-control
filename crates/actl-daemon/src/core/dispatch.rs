@@ -560,8 +560,8 @@ impl Daemon {
                 let r = self.screenshot(g, region).await.unwrap_or_else(Response::error);
                 return with_unlock_note(r, g.dev.unlocked.take());
             }
-            Request::ListElements { filter, limit, max_age_ms, keep_locked } => self
-                .list_elements(g, &filter, limit, Duration::from_millis(max_age_ms), keep_locked)
+            Request::ListElements { filter, limit, max_age_ms, keep_locked, full_text } => self
+                .list_elements(g, &filter, limit, Duration::from_millis(max_age_ms), keep_locked, full_text)
                 .await
                 .map(|(text, elements)| {
                     data = Some(elements);
@@ -598,13 +598,15 @@ impl Daemon {
             Request::Swipe { from, to, seconds, hold } => {
                 self.swipe(g, crate::tools::Stroke { from, to, seconds, hold }, view, watched).await
             }
-            Request::TypeText { text, submit } => self.type_text(g, &text, submit, &mut outcome.field_verified).await,
+            Request::TypeText { text, submit } => self.type_text(g, &text, submit, None, &mut outcome).await,
+            Request::TypeTextInto { text, submit, field } => {
+                self.type_text(g, &text, submit, Some(&field), &mut outcome).await
+            }
             Request::ReplaceText { text, submit } => {
-                Box::pin(self.replace_text(g, &text, submit)).await.map(|(message, delivery)| {
-                    outcome.delivery = Some(delivery);
-                    outcome.field_verified = Some(true);
-                    message
-                })
+                Box::pin(self.replace_text(g, &text, submit, None, &mut outcome)).await
+            }
+            Request::ReplaceTextIn { text, submit, field } => {
+                Box::pin(self.replace_text(g, &text, submit, Some(&field), &mut outcome)).await
             }
             Request::PressButton { button } => self.press_button(g, &button, watched).await.map(|(t, alert)| {
                 outcome.alert_reported = alert;
@@ -735,6 +737,8 @@ pub(super) fn lane(req: &Request) -> Lane {
         | Request::Swipe { .. }
         | Request::TypeText { .. }
         | Request::ReplaceText { .. }
+        | Request::TypeTextInto { .. }
+        | Request::ReplaceTextIn { .. }
         | Request::PressButton { .. }
         | Request::Touch { .. }
         | Request::ListApps { .. }

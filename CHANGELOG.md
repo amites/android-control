@@ -28,6 +28,18 @@ to Android. Checked on a Pixel 6 Pro (Android 17); other devices are not yet ver
 - English is the default language of tool texts, CLI output, logs and notifications (`ANDROID_CONTROL_LANG=zh` for
   Chinese).
 
+- `android_type_text` names the field the text went into (`Typed 20 characters into “Email” (TextField)`, also as
+  `readback.target` in the structured result), and takes an optional `field` that must match the focused field, or
+  nothing is typed (at least 3 characters; `password` matches only a password field). Guarded typing is a separate
+  request, so a daemon older than this refuses it and the MCP server says to restart the service. A password field's
+  text is never repeated.
+- Results with structured content carry a `message` string with the result text (a batch's step lines, an action's
+  notes), for MCP clients that show the structured content instead of the text.
+- `android_list_elements` marks shortened labels with `…` and says so at the end of the listing; `full_text: true`
+  returns labels whole, up to 4000 characters.
+- With no phone connected or selected, an action says so, that nothing was sent, and to check the cable or
+  `android_list_devices`.
+
 ### Removed
 
 - Everything specific to iOS: signing, Apple ID, WebDriverAgent, the developer disk image, usbmuxd, the native iOS 27

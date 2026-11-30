@@ -109,6 +109,14 @@ pub(super) fn clip(s: &str, max: usize, keep: usize) -> String {
     }
 }
 
+/// The longest label returned whole when the caller asks for full text
+pub const FULL_TEXT_MAX: usize = 4000;
+
+/// `s` cut to `max` characters, with `…` after the cut when something was left out
+pub fn shorten(s: &str, max: usize) -> String {
+    if s.chars().count() <= max { s.to_owned() } else { s.chars().take(max).chain(['…']).collect() }
+}
+
 impl Element {
     /// Inside a scroll area's content (a list's rows, a page): what a swipe moves. Bars, a scroll area itself and
     /// what lies outside one don't move with it. A tree read natively has no scroll areas: nothing is
@@ -161,26 +169,53 @@ impl Element {
     /// it differs (`desc="…"`), a field's value, the state when it matters (`checked`, `unchecked`, `disabled`,
     /// `focused`, `selected`), and the short resource id only for an element without text. Long texts are clipped
     pub fn describe(&self) -> String {
-        format!("{} @({},{}) {}x{}", self.describe_text(), self.center.0, self.center.1, self.size.0, self.size.1)
+        self.describe_with(false)
+    }
+
+    /// [`Self::describe`]; with `full` the texts are given whole (up to [`FULL_TEXT_MAX`] characters)
+    pub fn describe_with(&self, full: bool) -> String {
+        format!(
+            "{} @({},{}) {}x{}",
+            self.describe_text_with(full),
+            self.center.0,
+            self.center.1,
+            self.size.0,
+            self.size.1
+        )
     }
 
     /// Text, identifier and state without a position. Suitable for rows collected from earlier viewports.
     pub fn describe_text(&self) -> String {
+        self.describe_text_with(false)
+    }
+
+    /// Whether [`Self::describe`] leaves out part of a text that `describe_with(true)` gives
+    pub fn shortened(&self) -> bool {
+        self.describe_text_with(false) != self.describe_text_with(true)
+    }
+
+    /// Whether a text of this element is longer than [`FULL_TEXT_MAX`], so even the full listing cuts it
+    pub fn over_full_text_max(&self) -> bool {
+        [&self.label, &self.name, &self.value].into_iter().any(|s| s.chars().count() > FULL_TEXT_MAX)
+    }
+
+    /// [`Self::describe_text`]; with `full` the texts are given whole (up to [`FULL_TEXT_MAX`] characters)
+    pub fn describe_text_with(&self, full: bool) -> String {
+        let cut = |s: &str, max: usize, keep: usize| if full { shorten(s, FULL_TEXT_MAX) } else { clip(s, max, keep) };
         let value = self.text_value();
         let text = [self.label.as_str(), &self.name, value].into_iter().find(|s| !s.is_empty()).unwrap_or_default();
         let mut s = if !text.is_empty() {
-            format!("{} \"{}\"", self.kind, clip(text, 80, 60))
+            format!("{} \"{}\"", self.kind, cut(text, 80, 60))
         } else if !self.id.is_empty() {
-            format!("{} id=\"{}\"", self.kind, clip(short_id(&self.id), 48, 40))
+            format!("{} id=\"{}\"", self.kind, cut(short_id(&self.id), 48, 40))
         } else {
             self.kind.clone()
         };
         if !self.name.is_empty() && !self.label.is_empty() && self.name != self.label {
-            s += &format!(" desc=\"{}\"", clip(&self.name, 48, 40));
+            s += &format!(" desc=\"{}\"", cut(&self.name, 48, 40));
         }
         if !value.is_empty() && value != text && value != self.label && value != self.name {
-            let v: String = value.chars().take(60).collect();
-            s += &format!(" value=\"{v}\"");
+            s += &format!(" value=\"{}\"", cut(value, 60, 60));
         }
         let flags = [
             (self.state.checked == Some(true), CHECKED),

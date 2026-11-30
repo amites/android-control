@@ -32,6 +32,17 @@ and they change with the screen orientation.
 7. **Wait instead of polling.** `android_wait_for` (`state: "appeared"` or `"disappeared"`) instead of looping on
    screenshots.
 8. **Batch predictable sequences.** `android_batch` for menu drills, keypad entry (`one_gesture: true`) and known forms.
+9. **Name the field when typing.** `android_type_text` types into whatever has focus. For passwords, and anywhere a
+   wrong field would matter, pass `field` (at least 3 characters): if another field has focus, nothing is
+   typed. `password` or `secure` match only a password field; any other value matches a field whose label or id
+   contains it, or whose kind equals it. A kind such as `TextField` matches every plain field, so it is a weak check. Do this especially inside `android_batch`. The result names the field the text went into.
+10. **Tap fields by name.** Tapping a text field raises the keyboard and the layout shifts, so coordinates read before
+    the keyboard came up are stale. Tap fields with `android_tap_element`, or read the screen again once the keyboard
+    is up.
+11. **Let a closing dialog finish.** The next tap after dismissing a dialog may be swallowed by its closing animation.
+    In a batch put a short `{"tool": "wait", "seconds": 0.5}` step, or `android_wait_for`, before the next tap.
+12. **Read long texts whole.** `android_list_elements` shortens long labels and marks the cut with `…`. Pass
+    `full_text: true` to read terms, disclosures and other long texts.
 
 ## Read references on demand
 

@@ -10,7 +10,7 @@ Elements use a small vocabulary of kinds (`Button`, `StaticText`, `Cell`, `TextF
 |---|---|
 | `android_status` | Ready or not (connected, USB debugging allowed), locked or not and whether it can be auto-unlocked, foreground app, screen size in points, whether a scrcpy session is available, daemon state |
 | `android_screenshot` | Screenshot scaled to points; with `x`, `y`, `width`, `height` it returns an enlarged region for small text and icons, cropped from the full-resolution capture |
-| `android_list_elements` | Elements that carry text: type, label, id, value, center and size; `filter` by text, id or type. The structured result has `matched_count`, `truncated`, and `incomplete` when the read stopped early. A screen that never goes idle has no tree: the tool says so |
+| `android_list_elements` | Elements that carry text: type, label, id, value, center and size; `filter` by text, id or type. Long labels are shortened and marked with `…`, with a note at the end; `full_text: true` returns them whole (up to 4000 characters). The structured result has `matched_count`, `truncated`, and `incomplete` when the read stopped early. A screen that never goes idle has no tree: the tool says so |
 | `android_wait_for` | Wait for text (or a `kind` or `id`) to appear, or with `state: "disappeared"` to go away. Text inside input fields doesn't count. `timeout` defaults to 5 seconds, at most 30 |
 | `android_list_apps` | Launchable apps: display name and package name (`include_system` adds built-in apps). Without a scrcpy session, package names stand in for display names |
 
@@ -23,13 +23,15 @@ Elements use a small vocabulary of kinds (`Button`, `StaticText`, `Cell`, `TextF
 | `android_scroll_collect` | Scroll through a list, collect its text rows across overlapping screens, optionally stop when text appears (`until`). Swipes in the middle of the screen, or at `x` for one pane of a two-pane tablet layout. Only scrolls, never taps |
 | `android_long_press` | Long press; `seconds` defaults to 1, at most 10 |
 | `android_swipe` | Swipe; returns once the list has stopped scrolling. `seconds` defaults to 0.3. `hold` keeps the finger still at the start first, to drag things that need a long press (launcher icons, reorderable rows): 0.6 to 1 s works |
-| `android_type_text` | Type into the focused field, read it back and retype dropped trailing characters; if it still doesn't match it reports an error and doesn't press Enter. ASCII is typed as key input; other text (Chinese, emoji) is pasted through the clipboard and needs a scrcpy session. `replace: true` replaces the content of a readable field (not a password field); `submit` presses Enter |
+| `android_type_text` | Type into the focused field, read it back and retype dropped trailing characters; if it still doesn't match it reports an error and doesn't press Enter. ASCII is typed as key input; other text (Chinese, emoji) is pasted through the clipboard and needs a scrcpy session. `replace: true` replaces the content of a readable field (not a password field); `submit` presses Enter. The result names the field the text went into (also as `readback.target` in the structured result). `field` names the field the text is meant for: if another one has focus, nothing is typed. At least 3 characters; `password` and `secure` match only a password field, never a plain one; any other value matches a field whose label or id contains it (case-insensitive) or whose kind equals it, and a kind such as `TextField` matches every plain text field, so it is a weak check. Use it for passwords and inside batches |
 | `android_press_button` | `home`, `back`, `recents`, `lock`, `volume_up`, `volume_down`, `enter` |
 | `android_launch_app` / `android_terminate_app` | Bring an app to the foreground by package name (`com.android.settings`) or display name; force-stop it (`am force-stop`, unsaved input is lost) |
 | `android_open_url` | Open a web address or deep link the way the system does; the system may ask which app to use |
-| `android_batch` | Up to 20 steps in one call, stopping at the first error. All parameters are checked before any step runs. `one_gesture: true`, for a batch of plain taps, taps them one after another without waiting in between (keypads). If the MCP client cancels the call, the remaining steps don't run |
+| `android_batch` | Up to 20 steps in one call, stopping at the first error. All parameters are checked before any step runs. `one_gesture: true`, for a batch of plain taps, taps them one after another without waiting in between (keypads). If the MCP client cancels the call, the remaining steps don't run. The step lines are in the result text and in `structuredContent.message` |
 
 Taps, long presses, swipes and text input report the delivery of the requested input in `structuredContent.delivery`:
+
+Results with `structuredContent` also carry a `message` string: the same text as the first text block (a batch's numbered step lines, an action's notes), for MCP clients that show the structured content instead of the text.
 
 | `delivery` value | Meaning | What the agent should do |
 |---|---|---|

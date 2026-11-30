@@ -300,7 +300,8 @@ pub(crate) fn standard_tools() -> Vec<Tool> {
                 json!({
                     "filter": {"type": "string", "default": "",
                         "description": actl_l10n::tr!("只返回类型/标签/id/值里包含这段文字的元素(不区分大小写),例如 TextField、Button、登录", "Only return elements whose type/label/id/value contains this text (case-insensitive), e.g. TextField, Button, Login")},
-                    "limit": {"type": "integer", "default": 150, "description": actl_l10n::tr!("最多列几个,结构化结果包含匹配总数和截断标记", "Maximum number of elements to return; structured output reports the count and whether it was truncated")}
+                    "limit": {"type": "integer", "default": 150, "description": actl_l10n::tr!("最多列几个,结构化结果包含匹配总数和截断标记", "Maximum number of elements to return; structured output reports the count and whether it was truncated")},
+                    "full_text": {"type": "boolean", "default": false, "description": actl_l10n::tr!("true 时标签给全文(最多 4000 个字),默认会缩短长文字,缩短处以 … 标出。要读长段文字(协议、说明)时用", "true returns labels whole (up to 4000 characters); by default long labels are shortened and the cut is marked with …. Use it to read long texts such as terms or disclosures")}
                 }),
                 &[],
             ),
@@ -424,15 +425,17 @@ pub(crate) fn standard_tools() -> Vec<Tool> {
 何时用:搜索框、表单、聊天框等。要先点中输入框让键盘弹出;没有获得焦点的输入框时报错,什么都不输。\
 回车可能会发送消息或提交表单,发送前先向用户确认。\n\n\
 行为:英文字母、数字和符号(ASCII)直接按键输入;中文等其他文字经剪贴板粘贴,要有 scrcpy 会话(android_status 里看得到),没有时报错。\
-输完会读回输入框核对,少了结尾几个字会自动补上;对不上就报错,也不按回车。", "Type text into the focused text field, at the cursor by default. replace=true replaces the contents of a readable focused field (empty text empties it), and presses Enter only once the field reads back as exactly the text. With submit=true it presses Enter at the end.\n\nWhen to use: search boxes, forms, chat fields. Tap the field first so the keyboard comes up; with no focused field it fails and types nothing. Enter may send a message or submit a form, so ask the user before sending.\n\nBehavior: ASCII letters, digits and symbols are typed as keys; any other text (Chinese, emoji…) is pasted through the clipboard, which needs a scrcpy session (shown by android_status) and fails without one. It reads the field back afterwards; dropped trailing characters are typed again. If it still doesn't match, it reports an error and doesn't press Enter."),
-                actl_l10n::tr!("已输入 4 个字符,并按了回车", "Typed 4 characters and pressed Enter"),
+输完会读回输入框核对,少了结尾几个字会自动补上;对不上就报错,也不按回车。结果会说明文字输进了哪个输入框。\n\n\
+输入密码等机密文字,或输错输入框会出问题时(尤其在 android_batch 里),一定要给 field(至少 3 个字符;password 只匹配密码框,其他值匹配标签、id 或类型,类型名如 TextField 匹配所有普通输入框,核对很弱):不是该输入框就什么都不输。", "Type text into the focused text field, at the cursor by default. replace=true replaces the contents of a readable focused field (empty text empties it), and presses Enter only once the field reads back as exactly the text. With submit=true it presses Enter at the end.\n\nWhen to use: search boxes, forms, chat fields. Tap the field first so the keyboard comes up; with no focused field it fails and types nothing. Enter may send a message or submit a form, so ask the user before sending.\n\nBehavior: ASCII letters, digits and symbols are typed as keys; any other text (Chinese, emoji…) is pasted through the clipboard, which needs a scrcpy session (shown by android_status) and fails without one. It reads the field back afterwards; dropped trailing characters are typed again. If it still doesn't match, it reports an error and doesn't press Enter. The result names the field the text went into.\n\nWhenever the text is a secret such as a password, or a wrong field would matter, and inside android_batch, pass field (at least 3 characters; password matches only a password field, any other value matches the label, id or type, and a type name such as TextField matches every plain field, a weak check): if another field has focus, nothing is typed."),
+                actl_l10n::tr!("已输入 4 个字符到“搜索”(TextField),并按了回车", "Typed 4 characters into “Search” (TextField) and pressed Enter"),
                 true,
             ),
             schema(
                 with_then(json!({
                     "text": {"type": "string", "description": actl_l10n::tr!("要输入的文字", "the text to type")},
                     "replace": {"type": "boolean", "default": false, "description": actl_l10n::tr!("替换当前聚焦输入框的全文,text 为空时清空输入框。仅普通可读输入框(不含密码框);先清空再输入,失败时原来的文字已删掉;默认在光标处输入", "replace all text in the focused field; with empty text, empty it. Readable fields only (not password fields); the field is emptied first, so after a failure the old text is gone; defaults to typing at the cursor")},
-                    "submit": {"type": "boolean", "default": false, "description": actl_l10n::tr!("输完后按回车(搜索、发送、提交)", "press Enter afterwards (search, send, submit)")}
+                    "submit": {"type": "boolean", "default": false, "description": actl_l10n::tr!("输完后按回车(搜索、发送、提交)", "press Enter afterwards (search, send, submit)")},
+                    "field": {"type": "string", "description": actl_l10n::tr!("这段文字要输入的输入框:输入前核对当前获得焦点的输入框,对不上就报错、什么都不输。至少 3 个字符。password 或 secure 只匹配密码框(不会匹配普通输入框);其他值不区分大小写,匹配标签或 id 里包含它的输入框,或类型恰好等于它的输入框。类型名(如 TextField)会匹配所有普通输入框,只是很弱的核对。读不出获得焦点的输入框时也不输", "the field the text is meant for. Checked before anything is typed: if the focused field doesn't match, it fails and types nothing. At least 3 characters. password or secure match only a password field, never a plain one. Any other value is case-insensitive and matches a field whose label or id contains it, or whose type equals it; a type name such as TextField matches every plain text field, so it is a weak check. Also refused when no focused field can be read")}
                 })),
                 &["text"],
             ),
