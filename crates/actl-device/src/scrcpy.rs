@@ -488,7 +488,7 @@ impl ServerSource {
 
 /// A scrcpy-server jar to push, and whether its bytes must match the pinned SHA-256 when they are pushed. A jar from
 /// the cache or a download ([`ServerSource::Cached`], [`ServerSource::Fetch`]) is pinned: it was verified when it was
-/// found, and the bytes read for the push are verified again ([`push_server`]), so a file swapped in the data
+/// found, and the bytes read for the push are verified again (`push_server`), so a file swapped in the data
 /// directory afterwards never runs on the phone. A jar the user named ([`ServerSource::Path`]) is theirs, used as it is
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JarFile {
