@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <defs><radialGradient id="g" cx="78%" cy="50%" r="55%"><stop offset="0" stop-color="#1c4a2a"/><stop offset="1" stop-color="#0b1f17"/></radialGradient></defs>
+  <rect width="1200" height="630" fill="url(#g)"/>
+  <g transform="translate(780 115) scale(.78)"><rect width="512" height="512" rx="116" fill="#07140f" stroke="#a3e635" stroke-opacity=".35" stroke-width="3"/>
+  <rect x="150" y="62" width="212" height="388" rx="36" fill="none" stroke="#a3e635" stroke-width="18"/>
+  <circle cx="256" cy="104" r="9" fill="#a3e635"/>
+  <g stroke="#a3e635" stroke-width="12" stroke-linecap="round" fill="none">
+    <path d="M214 176 V330"/><path d="M214 228 H262"/><path d="M214 330 H262"/>
+  </g>
+  <circle cx="214" cy="170" r="20" fill="#a3e635"/>
+  <rect x="262" y="210" width="64" height="36" rx="12" fill="#ecfccb"/>
+  <rect x="262" y="312" width="64" height="36" rx="12" fill="#ecfccb"/>
+  <path d="M318 318 L318 428 L346 400 L368 448 L392 436 L370 390 L410 388 Z" fill="#ffffff" stroke="#0b1f17" stroke-width="12" stroke-linejoin="round"/>
+</g>
+  <g font-family="-apple-system, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+    <text x="80" y="230" font-size="76" font-weight="800" fill="#a3e635">android-control</text>
+    <text x="80" y="318" font-size="50" font-weight="700" fill="#ffffff">Let AI agents use a real</text>
+    <text x="80" y="382" font-size="50" font-weight="700" fill="#ffffff">Android phone</text>
+    <text x="80" y="462" font-size="28" fill="#ecfccb" fill-opacity=".85">USB · adb · uiautomator · scrcpy-server</text>
+    <text x="80" y="504" font-size="28" fill="#ecfccb" fill-opacity=".85">18 MCP tools · one Rust binary</text>
+  </g>
+</svg>

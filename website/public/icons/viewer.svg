@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Optional control page">
+  <title>Optional control page</title>
+  <rect width="64" height="64" rx="14" fill="#0b1f17"/>
+  <g fill="none" stroke="#a3e635" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="9" y="13" width="46" height="31" rx="6"/>
+    <path d="M24 53 h16 M32 44 v9"/>
+    <path d="M28 22 v13 l11 -6.500 z" fill="#ecfccb" stroke="#ecfccb" stroke-width="2"/>
+  </g>
+</svg>

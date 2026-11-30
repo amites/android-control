@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/banner.svg" alt="android-control: let AI agents use a real Android phone" width="100%">
+</p>
+
 # android-control
 
 Let an AI agent operate a real Android phone or tablet plugged into a Linux machine or a Mac. One Rust binary: a
@@ -9,9 +13,11 @@ layer is new. Credit for the original design and most of the code goes to its au
 
 ## Status
 
-Not yet verified on real devices. The code builds and the unit tests pass, but nothing has been run against a real
-phone or tablet. Expect rough edges, and read [docs/dev/android-port.md](docs/dev/android-port.md) for what the port
-assumes. There are no releases yet: build from source.
+Checked on one device so far, a Pixel 6 Pro on Android 17: status, doctor, screenshots, the element tree in portrait
+and landscape, tap by text, ASCII and Unicode typing, swipes, scroll-collect, launching apps, opening URLs, app names,
+H.264 video and the MJPEG fallback. Not yet exercised on a device: auto-unlock, the lock button, APK install, the
+WebView tools, rotation during video, and other vendors' phones. Expect rough edges, and read
+[docs/dev/android-port.md](docs/dev/android-port.md) for what the port assumes. There are no releases yet: build from source.
 
 ## How it works
 
@@ -145,6 +151,7 @@ All settings are environment variables: see [docs/configuration.md](docs/configu
 
 ## Documentation
 
+- Documentation site: https://amites.github.io/android-control/
 - [docs/tools.md](docs/tools.md): MCP tool reference
 - [docs/configuration.md](docs/configuration.md): environment variables
 - [docs/architecture.md](docs/architecture.md): process model, state machine, video pipeline, data directory

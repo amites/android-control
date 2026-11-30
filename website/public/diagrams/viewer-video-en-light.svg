@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 560" width="1240" height="560" role="img" aria-label="Control page video: scrcpy-server encodes H.264 on the phone; the daemon passes the frames through unchanged and the browser decodes them with WebCodecs. Without scrcpy-server, or without WebCodecs, the daemon takes screenshots over adb and sends deduplicated JPEG frames, about 3 per second">
+  <title>Control page video</title>
+  <defs><marker id="a-line" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#59636e"/></marker><marker id="a-brand" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#4d7c0f"/></marker><marker id="a-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#d97706"/></marker><marker id="a-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#dc2626"/></marker><marker id="a-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#16a34a"/></marker><marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#2563eb"/></marker><marker id="a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#7c3aed"/></marker><style>.sans{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', Helvetica, Arial, sans-serif} .mono{font-family:ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace}</style></defs>
+  <text x="40" y="46" class="sans" text-anchor="start" style="font-size:19px;fill:#3f6212;font-weight:700">Live video</text>
+  <text x="148.2844" y="46" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">· preferred: the phone&#x27;s own encoder, nothing re-encoded on the host</text>
+  <rect x="40" y="66" width="242" height="112" rx="14" fill="#f7fee7" stroke="#65a30d" stroke-width="1.5"/>
+  <text x="62" y="101.6" class="sans" text-anchor="start" style="font-size:17px;fill:#3f6212;font-weight:700">Phone</text>
+  <text x="62" y="134.04999999999998" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">scrcpy-server</text>
+  <text x="62" y="157.14999999999998" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">H.264 encoder</text>
+  <rect x="346" y="66" width="242" height="112" rx="14" fill="#ffffff" stroke="#bef264" stroke-width="1.5"/>
+  <text x="368" y="101.6" class="sans" text-anchor="start" style="font-size:17px;fill:#1f2328;font-weight:700">Daemon</text>
+  <text x="368" y="134.04999999999998" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">ScreenStream</text>
+  <text x="368" y="157.14999999999998" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">one encoder per phone</text>
+  <rect x="652" y="66" width="242" height="112" rx="14" fill="#ffffff" stroke="#bef264" stroke-width="1.5"/>
+  <text x="674" y="101.6" class="sans" text-anchor="start" style="font-size:17px;fill:#1f2328;font-weight:700">Viewer /video</text>
+  <text x="674" y="134.04999999999998" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">passthrough,</text>
+  <text x="674" y="157.14999999999998" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">no re-encode</text>
+  <rect x="958" y="66" width="242" height="112" rx="14" fill="#ffffff" stroke="#bef264" stroke-width="1.5"/>
+  <text x="980" y="101.6" class="sans" text-anchor="start" style="font-size:17px;fill:#1f2328;font-weight:700">Browser</text>
+  <text x="980" y="134.04999999999998" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">WebCodecs decode</text>
+  <text x="980" y="157.14999999999998" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">HTTPS or localhost</text>
+  <path d="M284 122 L343 122" fill="none" stroke="#4d7c0f" stroke-width="2" marker-end="url(#a-brand)"/>
+  <text x="314.0" y="112" class="mono" text-anchor="middle" style="font-size:12px;fill:#59636e">video</text>
+  <text x="314.0" y="142" class="mono" text-anchor="middle" style="font-size:12px;fill:#59636e">socket</text>
+  <path d="M590 122 L649 122" fill="none" stroke="#4d7c0f" stroke-width="2" marker-end="url(#a-brand)"/>
+  <text x="620.0" y="112" class="mono" text-anchor="middle" style="font-size:12px;fill:#59636e">Annex-B</text>
+  <text x="620.0" y="142" class="mono" text-anchor="middle" style="font-size:12px;fill:#59636e">frames</text>
+  <path d="M896 122 L955 122" fill="none" stroke="#4d7c0f" stroke-width="2" marker-end="url(#a-brand)"/>
+  <text x="926.0" y="112" class="mono" text-anchor="middle" style="font-size:12px;fill:#59636e">6 or 2</text>
+  <text x="926.0" y="142" class="mono" text-anchor="middle" style="font-size:12px;fill:#59636e">Mbit/s</text>
+  <text x="40" y="206" class="sans" text-anchor="start" style="font-size:13px;fill:#59636e">Flow control: the page acknowledges what it read every 100 ms; when it falls behind, frames are dropped until the next key frame.</text>
+  <text x="40" y="262" class="sans" text-anchor="start" style="font-size:19px;fill:#92400e;font-weight:700">Screenshots</text>
+  <text x="172.5512" y="262" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">· fallback, also without scrcpy-server</text>
+  <rect x="40" y="282" width="242" height="112" rx="14" fill="#fffbeb" stroke="#d97706" stroke-width="1.5"/>
+  <text x="62" y="317.6" class="sans" text-anchor="start" style="font-size:17px;fill:#92400e;font-weight:700">Phone</text>
+  <text x="62" y="350.05000000000007" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">screencap</text>
+  <text x="62" y="373.1500000000001" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">over adb shell</text>
+  <rect x="346" y="282" width="242" height="112" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <text x="368" y="317.6" class="sans" text-anchor="start" style="font-size:17px;fill:#1f2328;font-weight:700">Daemon</text>
+  <text x="368" y="350.05000000000007" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">screenshot loop,</text>
+  <text x="368" y="373.1500000000001" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">duplicates dropped</text>
+  <rect x="652" y="282" width="242" height="112" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <text x="674" y="317.6" class="sans" text-anchor="start" style="font-size:17px;fill:#1f2328;font-weight:700">Viewer /stream</text>
+  <text x="674" y="350.05000000000007" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">MJPEG, one loop</text>
+  <text x="674" y="373.1500000000001" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">per phone</text>
+  <rect x="958" y="282" width="242" height="112" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <text x="980" y="317.6" class="sans" text-anchor="start" style="font-size:17px;fill:#1f2328;font-weight:700">Browser</text>
+  <text x="980" y="350.05000000000007" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">any browser,</text>
+  <text x="980" y="373.1500000000001" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">plain HTTP too</text>
+  <path d="M284 338 L343 338" fill="none" stroke="#d97706" stroke-width="2" marker-end="url(#a-warn)"/>
+  <text x="314.0" y="328" class="mono" text-anchor="middle" style="font-size:12px;fill:#59636e">adb</text>
+  <text x="314.0" y="358" class="mono" text-anchor="middle" style="font-size:12px;fill:#59636e">shell</text>
+  <path d="M590 338 L649 338" fill="none" stroke="#d97706" stroke-width="2" marker-end="url(#a-warn)"/>
+  <text x="620.0" y="328" class="mono" text-anchor="middle" style="font-size:12px;fill:#59636e">JPEG</text>
+  <text x="620.0" y="358" class="mono" text-anchor="middle" style="font-size:12px;fill:#59636e">frames</text>
+  <path d="M896 338 L955 338" fill="none" stroke="#d97706" stroke-width="2" marker-end="url(#a-warn)"/>
+  <text x="926.0" y="328" class="mono" text-anchor="middle" style="font-size:12px;fill:#59636e">~3 per</text>
+  <text x="926.0" y="358" class="mono" text-anchor="middle" style="font-size:12px;fill:#59636e">second</text>
+  <rect x="40" y="424" width="1160" height="108" rx="14" fill="#fffbeb" stroke="#d97706" stroke-width="1.5"/>
+  <text x="62" y="458.8" class="sans" text-anchor="start" style="font-size:16px;fill:#92400e;font-weight:700">When the page falls back to screenshots</text>
+  <text x="62" y="491.6" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">· no scrcpy-server for this phone (not allowed, declined, or it doesn&#x27;t start on this phone)</text>
+  <text x="62" y="515.6" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">· no WebCodecs: an http:// page opened at a network address, or a codec the browser refuses</text>
+</svg>

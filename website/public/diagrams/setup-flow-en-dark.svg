@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 660" width="1200" height="660" role="img" aria-label="First-run setup: build and install the binary, turn on USB debugging on the phone, run android-control. The guide then goes through language, proxy, background service, the phone (connect, allow USB debugging, get ready), scrcpy-server (not now by default, download, a local jar or off), optional auto-unlock and notifications, and MCP registration with Claude Code or Codex. Done steps are skipped">
+  <title>First-run setup</title>
+  <defs><marker id="a-line" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#9198a1"/></marker><marker id="a-brand" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#a3e635"/></marker><marker id="a-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#f59e0b"/></marker><marker id="a-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#ef4444"/></marker><marker id="a-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#22c55e"/></marker><marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#60a5fa"/></marker><marker id="a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#a78bfa"/></marker><style>.sans{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', Helvetica, Arial, sans-serif} .mono{font-family:ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace}</style></defs>
+  <rect x="40" y="32" width="340" height="112" rx="14" fill="#22272e" stroke="#3d444d" stroke-width="1.5"/>
+  <text x="62" y="68.4" class="sans" text-anchor="start" style="font-size:18px;fill:#e6edf3;font-weight:700">1. Build</text>
+  <text x="62" y="101.4" class="mono" text-anchor="start" style="font-size:14px;fill:#9198a1">cargo install --path</text>
+  <text x="62" y="124.5" class="mono" text-anchor="start" style="font-size:14px;fill:#9198a1">apps/android-control --locked</text>
+  <rect x="430" y="32" width="340" height="112" rx="14" fill="#22272e" stroke="#3d444d" stroke-width="1.5"/>
+  <text x="452" y="68.4" class="sans" text-anchor="start" style="font-size:18px;fill:#e6edf3;font-weight:700">2. On the phone</text>
+  <text x="452" y="101.4" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">Developer options → USB debugging</text>
+  <text x="452" y="124.5" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">connect a data cable</text>
+  <rect x="820" y="32" width="340" height="112" rx="14" fill="#132210" stroke="#84cc16" stroke-width="1.5"/>
+  <text x="842" y="68.4" class="sans" text-anchor="start" style="font-size:18px;fill:#bef264;font-weight:700">3. Run android-control</text>
+  <text x="842" y="101.4" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">in a terminal, as your user,</text>
+  <text x="842" y="124.5" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">not with sudo</text>
+  <path d="M382 88 L426 88" fill="none" stroke="#9198a1" stroke-width="2" marker-end="url(#a-line)"/>
+  <path d="M772 88 L816 88" fill="none" stroke="#9198a1" stroke-width="2" marker-end="url(#a-line)"/>
+  <path d="M990 146 L990 186" fill="none" stroke="#a3e635" stroke-width="2" marker-end="url(#a-brand)"/>
+  <rect x="40" y="190" width="1120" height="344" rx="20" fill="#132210" stroke="#84cc16" stroke-width="2"/>
+  <text x="64" y="228" class="sans" text-anchor="start" style="font-size:20px;fill:#bef264;font-weight:700">The first-run guide</text>
+  <text x="64" y="254" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">done steps are skipped · Esc stops it · running android-control again picks up where you left</text>
+  <rect x="64" y="276" width="253" height="110" rx="14" fill="#1a2c14" stroke="#3f6212" stroke-width="1.5"/>
+  <text x="82" y="306.8" class="sans" text-anchor="start" style="font-size:16px;fill:#e6edf3;font-weight:700">Language</text>
+  <text x="82" y="338.70000000000005" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">中文 or English</text>
+  <text x="82" y="361.80000000000007" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">English by default</text>
+  <path d="M319 331 L334 331" fill="none" stroke="#a3e635" stroke-width="2" marker-end="url(#a-brand)"/>
+  <rect x="337" y="276" width="253" height="110" rx="14" fill="#1a2c14" stroke="#3f6212" stroke-width="1.5"/>
+  <text x="355" y="306.8" class="sans" text-anchor="start" style="font-size:16px;fill:#e6edf3;font-weight:700">Proxy</text>
+  <text x="355" y="338.70000000000005" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">optional: for the download</text>
+  <text x="355" y="361.80000000000007" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">and for notifications</text>
+  <path d="M592 331 L607 331" fill="none" stroke="#a3e635" stroke-width="2" marker-end="url(#a-brand)"/>
+  <rect x="610" y="276" width="253" height="110" rx="14" fill="#1a2c14" stroke="#3f6212" stroke-width="1.5"/>
+  <text x="628" y="306.8" class="sans" text-anchor="start" style="font-size:16px;fill:#e6edf3;font-weight:700">Background service</text>
+  <text x="628" y="338.70000000000005" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">launchd on macOS,</text>
+  <text x="628" y="361.80000000000007" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">systemd user unit on Linux</text>
+  <path d="M865 331 L880 331" fill="none" stroke="#a3e635" stroke-width="2" marker-end="url(#a-brand)"/>
+  <rect x="883" y="276" width="253" height="110" rx="14" fill="#1a2c14" stroke="#3f6212" stroke-width="1.5"/>
+  <rect x="1017.8" y="288.68" width="106.2" height="26" rx="13" fill="#a3e635"/>
+  <text x="1070.9" y="306.18" class="sans" text-anchor="middle" style="font-size:13px;font-weight:600;fill:#0b1f17">on the phone</text>
+  <text x="901" y="306.8" class="sans" text-anchor="start" style="font-size:16px;fill:#e6edf3;font-weight:700">Phone</text>
+  <text x="901" y="338.70000000000005" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">connect · Allow USB</text>
+  <text x="901" y="361.80000000000007" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">debugging · get ready</text>
+  <rect x="883" y="406" width="253" height="110" rx="14" fill="#1a2c14" stroke="#3f6212" stroke-width="1.5"/>
+  <text x="901" y="436.8" class="sans" text-anchor="start" style="font-size:16px;fill:#e6edf3;font-weight:700">scrcpy-server</text>
+  <text x="901" y="468.70000000000005" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">Not now (default) · Download</text>
+  <text x="901" y="491.80000000000007" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">· a local jar · Don&#x27;t use it</text>
+  <path d="M881 461 L866 461" fill="none" stroke="#a3e635" stroke-width="2" marker-end="url(#a-brand)"/>
+  <rect x="610" y="406" width="253" height="110" rx="14" fill="#1a2c14" stroke="#3f6212" stroke-width="1.5"/>
+  <rect x="774.2" y="418.68" width="76.8" height="26" rx="13" fill="#3d444d"/>
+  <text x="812.6" y="436.18" class="sans" text-anchor="middle" style="font-size:13px;font-weight:600;fill:#e6edf3">optional</text>
+  <text x="628" y="436.8" class="sans" text-anchor="start" style="font-size:16px;fill:#e6edf3;font-weight:700">Auto-unlock</text>
+  <text x="628" y="468.70000000000005" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">PIN or password,</text>
+  <text x="628" y="491.80000000000007" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">kept per device</text>
+  <path d="M608 461 L593 461" fill="none" stroke="#a3e635" stroke-width="2" marker-end="url(#a-brand)"/>
+  <rect x="337" y="406" width="253" height="110" rx="14" fill="#1a2c14" stroke="#3f6212" stroke-width="1.5"/>
+  <rect x="501.2" y="418.68" width="76.8" height="26" rx="13" fill="#3d444d"/>
+  <text x="539.6" y="436.18" class="sans" text-anchor="middle" style="font-size:13px;font-weight:600;fill:#e6edf3">optional</text>
+  <text x="355" y="436.8" class="sans" text-anchor="start" style="font-size:16px;fill:#e6edf3;font-weight:700">Notifications</text>
+  <text x="355" y="468.70000000000005" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">Bark or Telegram,</text>
+  <text x="355" y="491.80000000000007" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">a test is sent</text>
+  <path d="M335 461 L320 461" fill="none" stroke="#a3e635" stroke-width="2" marker-end="url(#a-brand)"/>
+  <rect x="64" y="406" width="253" height="110" rx="14" fill="#1a2c14" stroke="#3f6212" stroke-width="1.5"/>
+  <text x="82" y="436.8" class="sans" text-anchor="start" style="font-size:16px;fill:#e6edf3;font-weight:700">MCP registration</text>
+  <text x="82" y="468.70000000000005" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">Claude Code · Codex,</text>
+  <text x="82" y="491.80000000000007" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">when found on PATH</text>
+  <path d="M1009.5 388 L1009.5 403" fill="none" stroke="#a3e635" stroke-width="2" marker-end="url(#a-brand)"/>
+  <path d="M190.5 518 L190.5 572" fill="none" stroke="#a3e635" stroke-width="2" marker-end="url(#a-brand)"/>
+  <rect x="40" y="576" width="1120" height="64" rx="14" fill="#0f2a1a" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="64" y="614" class="sans" text-anchor="start" style="font-size:18px;fill:#86efac;font-weight:700">All set</text>
+  <text x="140.6258" y="614" class="mono" text-anchor="start" style="font-size:14px;fill:#9198a1">settings in ~/.config/android-control/env · android-control setup --reconfigure changes them</text>
+</svg>

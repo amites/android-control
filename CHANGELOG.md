@@ -3,7 +3,7 @@
 ## Unreleased: 0.1.0
 
 First version of android-control, a port of [iphone-control](https://github.com/Derrors/iphone-control) (MIT) from iOS
-to Android. Not yet verified on real devices.
+to Android. Checked on a Pixel 6 Pro (Android 17); other devices are not yet verified.
 
 ### New
 

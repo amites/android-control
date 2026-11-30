@@ -1,0 +1,71 @@
+/* Brand colors: overrides of the VitePress default theme's CSS variables
+   https://github.com/vuejs/vitepress/blob/main/src/client/theme-default/styles/vars.css
+   Taken from the logo: a near-black green tile (#0b1f17) with a lime (#a3e635) phone outline. */
+
+/* Light mode: lime is too pale on white, so links and buttons use darker greens.
+   #3f6212 on white is about 7.1:1, white on #4d7c0f about 5:1 (WCAG AA for normal text). */
+:root {
+  --vp-c-brand-1: #3f6212;
+  --vp-c-brand-2: #365314;
+  --vp-c-brand-3: #4d7c0f;
+  --vp-c-brand-soft: rgba(101, 163, 13, 0.14);
+
+  --vp-button-brand-text: #ffffff;
+  --vp-button-brand-hover-text: #ffffff;
+  --vp-button-brand-active-text: #ffffff;
+
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #365314 25%, #65a30d);
+  --vp-home-hero-image-background-image: linear-gradient(-45deg, #a3e635 50%, #22c55e 50%);
+  --vp-home-hero-image-filter: blur(44px);
+}
+
+/* Dark mode: the logo's lime works as is; buttons get dark text, since white on lime is unreadable.
+   #0b1f17 on #a3e635 is about 11:1. */
+.dark {
+  --vp-c-brand-1: #bef264;
+  --vp-c-brand-2: #a3e635;
+  --vp-c-brand-3: #a3e635;
+  --vp-c-brand-soft: rgba(163, 230, 53, 0.16);
+
+  --vp-button-brand-text: #0b1f17;
+  --vp-button-brand-hover-text: #0b1f17;
+  --vp-button-brand-active-text: #0b1f17;
+  --vp-button-brand-hover-bg: #bef264;
+  --vp-button-brand-active-bg: #d9f99d;
+
+  --vp-home-hero-name-background: linear-gradient(120deg, #a3e635 25%, #4ade80);
+  --vp-home-hero-image-background-image: linear-gradient(-45deg, #65a30d 50%, #15803d 50%);
+}
+
+@media (min-width: 640px) {
+  :root {
+    --vp-home-hero-image-filter: blur(56px);
+  }
+}
+
+@media (min-width: 960px) {
+  :root {
+    --vp-home-hero-image-filter: blur(68px);
+  }
+}
+
+/* Diagrams come in a light and a dark version and follow the site's appearance */
+.dark .light-only,
+html:not(.dark) .dark-only {
+  display: none;
+}
+
+.vp-doc img.light-only,
+.vp-doc img.dark-only {
+  display: block;
+  margin: 1.25rem auto;
+  max-width: 100%;
+  height: auto;
+}
+
+/* The rule above is more specific than the hiding rule, so hide document images again explicitly */
+.dark .vp-doc img.light-only,
+html:not(.dark) .vp-doc img.dark-only {
+  display: none;
+}
