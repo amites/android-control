@@ -70,6 +70,8 @@ pub fn scope_check(req: &Request) -> Option<Check> {
         | Request::Swipe { .. }
         | Request::TypeText { .. }
         | Request::ReplaceText { .. }
+        | Request::TypeTextInto { .. }
+        | Request::ReplaceTextIn { .. }
         | Request::Touch { phase: TouchPhase::Down | TouchPhase::Move, .. } => Some(Check::Foreground),
         Request::WebEval { .. } => Some(Check::Page),
         Request::InstallApp { path } => {
@@ -78,6 +80,20 @@ pub fn scope_check(req: &Request) -> Option<Check> {
         Request::UninstallApp { app } => Some(Check::Always {
             action: actl_l10n::tr!("卸载 App（连同它的数据）", "Uninstall an app (with its data)").into(),
             detail: app.clone(),
+        }),
+        Request::SetPermission { app, permission, state } => Some(Check::Always {
+            action: actl_l10n::tr!("修改 App 的权限", "Change an app's permission").into(),
+            detail: format!("{app}: {} {permission}", state.as_str()),
+        }),
+        // writing to a directory the caller chose is asked about; the default place in the data directory is not
+        Request::RecordStop { path: Some(path) } => Some(Check::Always {
+            action: actl_l10n::tr!("把录屏存到指定目录", "Save the screen recording to a chosen directory").into(),
+            detail: path.clone(),
+        }),
+        Request::RecordStop { path: None } => None,
+        Request::RecordStart { .. } => Some(Check::Always {
+            action: actl_l10n::tr!("录屏(会录下屏幕上的一切)", "Record the screen (captures everything on it)").into(),
+            detail: String::new(),
         }),
         Request::Touch { phase: TouchPhase::Prepare | TouchPhase::Up, .. }
         | Request::PressButton { .. }
@@ -93,6 +109,7 @@ pub fn scope_check(req: &Request) -> Option<Check> {
         | Request::AlertCheck
         | Request::WaitFor { .. }
         | Request::WaitForDisappearance { .. }
+        | Request::WaitForDevice { .. }
         | Request::Daemon
         | Request::Doctor
         | Request::UnlockReset
@@ -244,6 +261,18 @@ mod tests {
         assert!(in_scope(&scope, "com.android.systemui"));
         assert!(!in_scope(&scope, "com.android.SystemUI"));
         assert!(!in_scope(&scope, ""), "unknown is never in scope");
+    }
+
+    /// A recording is asked about when it starts, and when it is saved somewhere the caller chose
+    #[test]
+    fn recording_asks_to_start_and_to_save_to_a_chosen_directory() {
+        let start = Request::RecordStart { max_seconds: 60, bit_rate_mbps: 8, size: None };
+        assert!(matches!(scope_check(&start), Some(Check::Always { .. })));
+        assert!(matches!(
+            scope_check(&Request::RecordStop { path: Some("/tmp/out".into()) }),
+            Some(Check::Always { detail, .. }) if detail == "/tmp/out"
+        ));
+        assert_eq!(scope_check(&Request::RecordStop { path: None }), None);
     }
 
     /// Enter submits in the app in front, so it is checked like typing; the buttons that get an agent back out, and

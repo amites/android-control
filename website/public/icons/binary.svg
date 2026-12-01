@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="One binary">
+  <title>One binary</title>
+  <rect width="64" height="64" rx="14" fill="#0b1f17"/>
+  <g fill="none" stroke="#a3e635" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 9 l20 11 v24 l-20 11 l-20 -11 v-24 z"/>
+    <path d="M12 20 l20 11 l20 -11 M32 31 v24" stroke="#ecfccb"/>
+  </g>
+</svg>

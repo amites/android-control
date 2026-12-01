@@ -172,6 +172,10 @@ The page prefers the phone's own H.264 video from scrcpy-server and falls back t
 - **Taps do nothing:** a system dialog may cover the screen; the tool result says so. Dismiss it with
   `android_tap_element`. Or the app ignores `input tap` and wants the live finger: get scrcpy-server working.
 - **"Screen just rotated (coordinates for A x B, now C x D): look at the screen again":** take a new screenshot.
+- **Text went into the wrong field:** `android_type_text` types into whatever has focus, and tapping a field raises the
+  keyboard and shifts the layout, so a tap at coordinates read earlier can land elsewhere. The result names the field
+  the text went into; check it. Tap fields with `android_tap_element`, and pass `field` (for example `password`) to
+  `android_type_text`, especially in `android_batch`: it types nothing when another field has focus.
 - **The MCP client cannot connect** ("connection closed"): the MCP process ended or could not start. Reconnect from the
   client (in Claude Code, `/mcp`) and check the registered command with `android-control mcp-config`. After an upgrade,
   reconnect too: a running MCP process keeps the old tool list.

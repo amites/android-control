@@ -12,6 +12,7 @@ pub mod apps;
 pub mod display;
 pub mod input;
 pub mod logcat;
+pub mod record;
 pub mod scrcpy;
 pub mod watch;
 pub mod webview;
@@ -214,6 +215,17 @@ impl Device {
         adb::push(&self.serial, data, remote, mode).await
     }
 
+    /// Copies `remote` from the phone into `out` (`sync:` RECV), streamed; returns the bytes copied. `size_hint` is
+    /// the file's size when known (it sets the time limit)
+    pub async fn pull<W: tokio::io::AsyncWrite + Unpin>(
+        &self,
+        remote: &str,
+        out: &mut W,
+        size_hint: u64,
+    ) -> Result<u64> {
+        adb::pull(&self.serial, remote, out, size_hint).await
+    }
+
     /// A full-resolution PNG of the screen in its current orientation (`screencap -p`)
     pub async fn screenshot_png(&self) -> Result<Vec<u8>> {
         display::screenshot_png(self).await
@@ -350,6 +362,12 @@ impl Device {
 
     pub async fn uninstall(&self, package: &str) -> Result<()> {
         apps::uninstall(self, package).await
+    }
+
+    /// `pm grant` or `pm revoke` of a runtime permission (a full name such as `android.permission.CAMERA`). The
+    /// phone's refusal comes back as [`DeviceError::Refused`] with a clear message and its own text
+    pub async fn set_permission(&self, package: &str, permission: &str, grant: bool) -> Result<()> {
+        apps::set_permission(self, package, permission, grant).await
     }
 
     // ---- developer tools ----

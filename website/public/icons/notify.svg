@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Tells you when it needs you">
+  <title>Tells you when it needs you</title>
+  <rect width="64" height="64" rx="14" fill="#0b1f17"/>
+  <g fill="none" stroke="#a3e635" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M18 43 c3 -3 4 -7 4 -13 c0 -7 4 -12 10 -12 s10 5 10 12 c0 6 1 10 4 13 z"/>
+    <path d="M28 49 a4.500 4.500 0 0 0 8 0" stroke="#ecfccb"/>
+    <path d="M32 18 v-5" />
+    <circle cx="47" cy="19" r="5" fill="#ffffff" stroke="#0b1f17" stroke-width="2.500"/>
+  </g>
+</svg>

@@ -74,7 +74,7 @@ impl Daemon {
                     };
                     text += &format!("\n{} @({},{})", e.describe_text(), point.0, point.1);
                     let r = e.visible;
-                    let element = ElementData { x: r.x, y: r.y, width: r.w, height: r.h, ..element_data(e) };
+                    let element = ElementData { x: r.x, y: r.y, width: r.w, height: r.h, ..element_data(e, false) };
                     Box::new(ScrollMatch { element, point })
                 });
                 for line in lines {

@@ -138,7 +138,8 @@ async fn after_someone_else_acted_the_agent_looks_before_acting() {
     assert!(message(admit(&ts, &tap(), Some(&t.token)).await).contains("look again"));
     assert!(admit(&ts, &tap(), Some(&t.token)).await.is_err(), "until it has looked, not just once");
     assert!(admit(&ts, &Request::Status, Some(&t.token)).await.is_ok(), "status isn't acting");
-    let look = Request::ListElements { filter: String::new(), limit: 10, max_age_ms: 0, keep_locked: false };
+    let look =
+        Request::ListElements { filter: String::new(), limit: 10, max_age_ms: 0, keep_locked: false, full_text: false };
     assert!(admit(&ts, &look, Some(&t.token)).await.is_ok());
     assert!(admit(&ts, &tap(), Some(&t.token)).await.is_err(), "a look let through isn't a look that worked");
     t.observed();

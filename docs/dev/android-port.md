@@ -107,9 +107,12 @@ records of `actl-unlock` are kept from the original). Pattern locks are not supp
 
 ## MCP tools
 
-The same 18 tools as `android_*`, with `android_press_button` gaining `back`, `recents` and `enter`. Developer tools
+The same 19 tools as `android_*`, with `android_press_button` gaining `back`, `recents` and `enter`. Developer tools
 (`ANDROID_CONTROL_DEV_TOOLS=1`): `android_app_logs`, `android_crash_reports`, `android_install_app` (APK),
-`android_uninstall_app`, `android_web_targets`, `android_web_eval`.
+`android_uninstall_app`, `android_web_targets`, `android_web_eval`, `android_record_start`, `android_record_stop`,
+`android_set_permission`. `android_wait_for_device` waits on the daemon's published state snapshot (no lock, no adb
+polling). Recording runs as a detached `sh` loop on the phone (`actl_device::record`), so its state lives in
+`/data/local/tmp/android-control-rec/` and `android_record_stop` works after a reconnect or a daemon restart.
 
 ## Language
 

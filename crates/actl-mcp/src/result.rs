@@ -1,7 +1,7 @@
 use super::*;
 
 /// Whether tap_element tapped nothing (no match, index beyond the matches, or the element is covered whole)
-pub fn tap_missed(outcome: Option<protocol::Outcome>) -> bool {
+pub fn tap_missed(outcome: Option<&protocol::Outcome>) -> bool {
     outcome.is_some_and(|o| o.tapped_nothing)
 }
 
@@ -18,6 +18,8 @@ pub fn wants_alert_check(req: &Request) -> bool {
         | Request::Swipe { .. }
         | Request::TypeText { .. }
         | Request::ReplaceText { .. }
+        | Request::TypeTextInto { .. }
+        | Request::ReplaceTextIn { .. }
         | Request::LaunchApp { .. }
         | Request::OpenUrl { .. } => true,
         // buttons: PressButton handles dialogs itself; after switching devices the new one is still being prepared;
@@ -29,6 +31,10 @@ pub fn wants_alert_check(req: &Request) -> bool {
         | Request::SelectDevice { .. }
         | Request::InstallApp { .. }
         | Request::UninstallApp { .. }
+        | Request::SetPermission { .. }
+        | Request::RecordStart { .. }
+        | Request::RecordStop { .. }
+        | Request::WaitForDevice { .. }
         | Request::WebEval { .. }
         | Request::Status
         | Request::ScreenStream
@@ -86,11 +92,24 @@ pub(crate) fn elements_output_schema() -> Map<String, Value> {
             "matched_count": {"type": "integer", "description": "how many elements matched filter in this read, before limit"},
             "truncated": {"type": "boolean", "description": "matched_count is more than limit: some weren't listed"},
             "incomplete": {"type": "boolean", "description": "reading the element tree stopped before the whole screen was read"},
-            "incomplete_reason": {"type": "string", "description": "why the element tree read was incomplete (element_limit, timeout, depth_limit, unreadable, overlays_incomplete)"}
+            "incomplete_reason": {"type": "string", "description": "why the element tree read was incomplete (element_limit, timeout, depth_limit, unreadable, overlays_incomplete)"},
+            "message": {"type": "string", "description": "the result's text; with then=elements on an action tool, without the element listing"},
+            "readback": {"type": "object", "description": "what an action's follow-up reads found",
+                "properties": {"target": {"type": "object", "description": "the text field the typed text went into",
+                    "properties": {"kind": {"type": "string"}, "label": {"type": "string"}, "id": {"type": "string"}}}}}
         },
         "required": ["elements"]
     });
     v.as_object().cloned().unwrap_or_default()
+}
+
+/// Puts the result's text into its structured content as `message`: a client that shows the structured content
+/// instead of the text blocks would otherwise lose it. Results without structured content stay as they are
+pub(crate) fn with_message(mut result: CallToolResult, message: &str) -> CallToolResult {
+    if let Some(Value::Object(data)) = &mut result.structured_content {
+        data.insert("message".into(), message.into());
+    }
+    result
 }
 
 pub(crate) fn with_element_data(mut result: CallToolResult, data: Option<protocol::Data>) -> CallToolResult {
@@ -104,12 +123,13 @@ pub(crate) fn with_element_data(mut result: CallToolResult, data: Option<protoco
 pub fn to_result(r: Response) -> CallToolResult {
     match r {
         Response::Text { text, data, .. } => {
-            with_element_data(CallToolResult::success(vec![ContentBlock::text(text)]), data)
+            let result = with_element_data(CallToolResult::success(vec![ContentBlock::text(text.clone())]), data);
+            with_message(result, &text)
         }
         Response::Image { jpeg_base64, caption, geometry } => {
             let mut result = CallToolResult::success(vec![
                 ContentBlock::image(jpeg_base64, "image/jpeg"),
-                ContentBlock::text(caption),
+                ContentBlock::text(caption.clone()),
             ]);
             if let Some(g) = geometry {
                 result.structured_content = Some(json!({
@@ -122,7 +142,7 @@ pub fn to_result(r: Response) -> CallToolResult {
                     "coordinate_scale": g.coordinate_scale,
                 }));
             }
-            result
+            with_message(result, &caption)
         }
         Response::Error { message, .. } => CallToolResult::error(vec![ContentBlock::text(message)]),
     }
@@ -149,9 +169,12 @@ pub(crate) fn input_error(
             ". Input may have reached the phone. Inspect the screen before retrying."
         );
     }
-    let mut result = to_result(Response::error(message));
-    result.structured_content =
-        Some(json!({"delivery": delivery, "readback": {"screen": "not_requested", "settle": "not_requested"}}));
+    let mut result = to_result(Response::error(&message));
+    result.structured_content = Some(json!({
+        "delivery": delivery,
+        "readback": {"screen": "not_requested", "settle": "not_requested"},
+        "message": message,
+    }));
     if let Some(stage) = stage {
         result.structured_content.as_mut().unwrap()["stage"] = json!(stage);
     }
@@ -179,5 +202,7 @@ pub(crate) struct InputResult<'a> {
     pub(crate) delivery: Delivery,
     pub(crate) stage: Option<FailureStage>,
     pub(crate) field: Option<&'static str>,
+    /// The text field the input went into, when the daemon read it
+    pub(crate) target: Option<Box<protocol::FieldTarget>>,
     pub(crate) serial: Option<&'a str>,
 }

@@ -96,6 +96,8 @@ fn is_zero(v: &f64) -> bool {
 
 /// Most taps [`Request::Tap`] makes in one go
 pub const MAX_TAP_COUNT: u32 = 10;
+/// The fewest characters a typing `field` may have: a shorter one would name almost any field
+pub const MIN_FIELD_LEN: usize = 3;
 
 fn one() -> u32 {
     1
@@ -106,6 +108,116 @@ fn is_one(n: &u32) -> bool {
 }
 /// Most points one [`Request::TapSequence`] gesture taps (as many as `android_batch` has steps)
 pub const MAX_SEQUENCE_POINTS: usize = 20;
+
+/// [`Request::WaitForDevice`]: default, shortest and longest wait (seconds)
+pub const WAIT_DEVICE_DEFAULT_SECS: u64 = 60;
+pub const WAIT_DEVICE_MIN_SECS: u64 = 1;
+pub const WAIT_DEVICE_MAX_SECS: u64 = 600;
+/// [`Request::RecordStart`]: the longest a recording may run: default, shortest and longest (seconds)
+pub const RECORD_DEFAULT_SECONDS: u32 = 180;
+pub const RECORD_MIN_SECONDS: u32 = 5;
+pub const RECORD_MAX_SECONDS: u32 = 1800;
+/// [`Request::RecordStart`]: video bit rate in megabits per second: default, lowest and highest
+pub const RECORD_DEFAULT_MBPS: u32 = 8;
+pub const RECORD_MIN_MBPS: u32 = 1;
+pub const RECORD_MAX_MBPS: u32 = 20;
+/// The shortest and longest side of a recording's `size` (pixels)
+pub const RECORD_MIN_SIDE: u32 = 16;
+pub const RECORD_MAX_SIDE: u32 = 8192;
+/// What a bare permission name (no dot) is expanded with ([`normalize_permission`])
+pub const PERMISSION_PREFIX: &str = "android.permission.";
+/// The longest permission name taken
+pub const PERMISSION_MAX_LEN: usize = 200;
+
+fn default_wait_device_ms() -> u64 {
+    WAIT_DEVICE_DEFAULT_SECS * 1000
+}
+
+fn default_record_seconds() -> u32 {
+    RECORD_DEFAULT_SECONDS
+}
+
+fn default_record_mbps() -> u32 {
+    RECORD_DEFAULT_MBPS
+}
+
+/// Whether [`Request::SetPermission`] grants or revokes
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PermissionState {
+    Grant,
+    Revoke,
+}
+
+impl PermissionState {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "grant" => Some(Self::Grant),
+            "revoke" => Some(Self::Revoke),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Grant => "grant",
+            Self::Revoke => "revoke",
+        }
+    }
+}
+
+/// The full name of a permission: a name with a dot is taken as is, a bare one (`POST_NOTIFICATIONS`) gets
+/// [`PERMISSION_PREFIX`]. Only letters, digits, `_` and `.` are accepted (`^[A-Za-z0-9_.]+$`), so the name is safe in
+/// a shell command line
+pub fn normalize_permission(raw: &str) -> Result<String, String> {
+    let name = raw.trim();
+    let plain = !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.');
+    if !plain || name.len() > PERMISSION_MAX_LEN || name.starts_with('.') || name.ends_with('.') || name.contains("..")
+    {
+        return Err(actl_l10n::tr!(
+            "permission 只能是权限名(字母、数字、下划线和点),例如 android.permission.POST_NOTIFICATIONS 或 POST_NOTIFICATIONS",
+            "permission must be a permission name (letters, digits, underscores and dots), such as android.permission.POST_NOTIFICATIONS or POST_NOTIFICATIONS"
+        )
+        .into());
+    }
+    Ok(if name.contains('.') { name.to_owned() } else { format!("{PERMISSION_PREFIX}{name}") })
+}
+
+/// A recording size `WIDTHxHEIGHT` in pixels (`1080x1920`): two numbers of [`RECORD_MIN_SIDE`] to
+/// [`RECORD_MAX_SIDE`] joined by a lowercase or uppercase x. Returns the sides
+pub fn parse_record_size(raw: &str) -> Result<(u32, u32), String> {
+    let bad = || {
+        actl_l10n::trf!(
+            "size 要写成 宽x高(像素),例如 1080x1920,每边 {RECORD_MIN_SIDE} 到 {RECORD_MAX_SIDE}",
+            "size must be WIDTHxHEIGHT in pixels, such as 1080x1920, each side {RECORD_MIN_SIDE} to {RECORD_MAX_SIDE}"
+        )
+    };
+    let (w, h) = raw.trim().split_once(['x', 'X']).ok_or_else(bad)?;
+    let side = |t: &str| {
+        let digits = !t.is_empty() && t.len() <= 5 && t.bytes().all(|b| b.is_ascii_digit());
+        digits.then(|| t.parse::<u32>().ok()).flatten().filter(|n| (RECORD_MIN_SIDE..=RECORD_MAX_SIDE).contains(n))
+    };
+    match (side(w), side(h)) {
+        (Some(w), Some(h)) => Ok((w, h)),
+        _ => Err(bad()),
+    }
+}
+
+/// Where a recording is copied to: an absolute path (no control characters)
+pub fn check_record_path(path: &str) -> Result<(), String> {
+    if path.trim().is_empty()
+        || path.chars().any(char::is_control)
+        || !std::path::Path::new(path).is_absolute()
+        || std::path::Path::new(path).components().any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(actl_l10n::tr!(
+            "path 要是这台机器上的绝对路径(目录),不含 ..",
+            "path must be an absolute directory path on this machine, without .."
+        )
+        .into());
+    }
+    Ok(())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -146,6 +258,9 @@ pub enum Request {
         /// make the daemon enter the lock screen PIN)
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         keep_locked: bool,
+        /// Return labels whole (up to a few thousand characters) instead of cut short
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        full_text: bool,
     },
     /// Inspect successive visible viewports, leaving a matching element on screen.
     ScrollCollect(ScrollCollect),
@@ -196,6 +311,19 @@ pub enum Request {
         text: String,
         submit: bool,
     },
+    /// [`Request::TypeText`] that is only carried out when the focused field is the one `field` names. A separate
+    /// operation, so a daemon older than this check refuses it as unknown instead of typing without the check
+    TypeTextInto {
+        text: String,
+        submit: bool,
+        field: String,
+    },
+    /// [`Request::ReplaceText`] guarded by `field`, as [`Request::TypeTextInto`] guards typing
+    ReplaceTextIn {
+        text: String,
+        submit: bool,
+        field: String,
+    },
     /// `home`, `back`, `recents`, `lock`, `volume_up`, `volume_down` or `enter`
     PressButton {
         button: String,
@@ -240,6 +368,12 @@ pub enum Request {
         timeout_ms: u64,
         #[serde(default, skip_serializing_if = "ElementSelector::is_empty")]
         selector: ElementSelector,
+    },
+    /// Waits up to `timeout_ms` for the phone to be connected and ready. Reads the daemon's own state: no input, no
+    /// unlock, and the device lock is not held while it waits
+    WaitForDevice {
+        #[serde(default = "default_wait_device_ms")]
+        timeout_ms: u64,
     },
     /// Operations: a snapshot of the daemon's and the device's state (JSON text)
     Daemon,
@@ -304,6 +438,30 @@ pub enum Request {
     /// Developer tools: remove an app (a system app only when addressed by its exact package name)
     UninstallApp {
         app: String,
+    },
+    /// Developer tools: grant or revoke a runtime permission of an app (`pm grant` / `pm revoke`). `permission` is a
+    /// full name or a bare one ([`normalize_permission`])
+    SetPermission {
+        app: String,
+        permission: String,
+        state: PermissionState,
+    },
+    /// Developer tools: starts recording the screen on the phone itself, in segments of at most 3 minutes, until
+    /// `max_seconds` or [`Request::RecordStop`]. The recorder keeps running when the cable is unplugged
+    RecordStart {
+        #[serde(default = "default_record_seconds")]
+        max_seconds: u32,
+        #[serde(default = "default_record_mbps")]
+        bit_rate_mbps: u32,
+        /// `WIDTHxHEIGHT`; the phone's own size when not given
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        size: Option<String>,
+    },
+    /// Developer tools: ends the recording and copies its segments to a directory on the daemon's machine (`path`, or
+    /// the data directory's `recordings/<time>/`)
+    RecordStop {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
     },
     /// Developer tools: debuggable pages (Chrome tabs and WebViews, Chrome DevTools protocol)
     WebTargets,
@@ -402,6 +560,8 @@ impl Request {
                 | Self::TapElement { .. }
                 | Self::TypeText { .. }
                 | Self::ReplaceText { .. }
+                | Self::TypeTextInto { .. }
+                | Self::ReplaceTextIn { .. }
                 | Self::Swipe { .. }
                 | Self::LongPress { .. }
         )
@@ -424,6 +584,39 @@ impl Request {
         }
     }
 
+    /// Bounds and patterns of the developer tools' and the wait's arguments, checked before anything is sent to the
+    /// phone. Shared by the daemon and the MCP server (and so by the batch preflight)
+    pub fn check_values(&self) -> Result<(), String> {
+        match self {
+            Self::WaitForDevice { timeout_ms }
+                if !(WAIT_DEVICE_MIN_SECS * 1000..=WAIT_DEVICE_MAX_SECS * 1000).contains(timeout_ms) =>
+            {
+                Err(actl_l10n::trf!(
+                    "timeout 要在 {WAIT_DEVICE_MIN_SECS} 到 {WAIT_DEVICE_MAX_SECS} 秒之间",
+                    "timeout must be between {WAIT_DEVICE_MIN_SECS} and {WAIT_DEVICE_MAX_SECS} seconds"
+                ))
+            }
+            Self::RecordStart { max_seconds, bit_rate_mbps, size } => {
+                if !(RECORD_MIN_SECONDS..=RECORD_MAX_SECONDS).contains(max_seconds) {
+                    return Err(actl_l10n::trf!(
+                        "max_seconds 要在 {RECORD_MIN_SECONDS} 到 {RECORD_MAX_SECONDS} 之间",
+                        "max_seconds must be between {RECORD_MIN_SECONDS} and {RECORD_MAX_SECONDS}"
+                    ));
+                }
+                if !(RECORD_MIN_MBPS..=RECORD_MAX_MBPS).contains(bit_rate_mbps) {
+                    return Err(actl_l10n::trf!(
+                        "bit_rate_mbps 要在 {RECORD_MIN_MBPS} 到 {RECORD_MAX_MBPS} 之间",
+                        "bit_rate_mbps must be between {RECORD_MIN_MBPS} and {RECORD_MAX_MBPS}"
+                    ));
+                }
+                size.as_deref().map(parse_record_size).transpose().map(drop)
+            }
+            Self::RecordStop { path: Some(path) } => check_record_path(path),
+            Self::SetPermission { permission, .. } => normalize_permission(permission).map(drop),
+            _ => Ok(()),
+        }
+    }
+
     /// Operations that change the phone's state. The daemon gives them up when they waited too long, so a tap
     /// doesn't land on a screen that has changed meanwhile
     /// Every variant is listed (no `_`), so a new request type has to be classified here
@@ -439,6 +632,8 @@ impl Request {
             | Self::Swipe { .. }
             | Self::TypeText { .. }
             | Self::ReplaceText { .. }
+            | Self::TypeTextInto { .. }
+            | Self::ReplaceTextIn { .. }
             | Self::PressButton { .. }
             | Self::Touch { .. }
             | Self::LaunchApp { .. }
@@ -447,6 +642,9 @@ impl Request {
             | Self::SelectDevice { .. }
             | Self::InstallApp { .. }
             | Self::UninstallApp { .. }
+            | Self::SetPermission { .. }
+            | Self::RecordStart { .. }
+            | Self::RecordStop { .. }
             | Self::WebEval { .. } => true,
             Self::Status
             | Self::ScreenStream
@@ -458,6 +656,7 @@ impl Request {
             | Self::AlertCheck
             | Self::WaitFor { .. }
             | Self::WaitForDisappearance { .. }
+            | Self::WaitForDevice { .. }
             | Self::Daemon
             | Self::Doctor
             | Self::UnlockReset

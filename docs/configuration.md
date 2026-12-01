@@ -11,7 +11,7 @@ value means the default. After a change run `android-control service restart`.
 | --- | --- | --- |
 | `ANDROID_SERIAL` | empty (automatic) | The device to control, by adb serial; fixed, no switching while set. adb itself reads the same variable |
 | `ANDROID_CONTROL_LANG` | `en` | Language of tool texts, CLI output, logs and notifications: `en` or `zh` |
-| `ANDROID_CONTROL_DEV_TOOLS` | off | `1` adds six MCP developer tools: logcat, crash reports, APK install, uninstall, web targets, JavaScript evaluation |
+| `ANDROID_CONTROL_DEV_TOOLS` | off | `1` adds nine MCP developer tools: logcat, crash reports, APK install, uninstall, web targets, JavaScript evaluation, screen recording (start and stop), permission grant and revoke |
 | `OFFLINE_ALERT_MIN` | `10` | Minutes a device may be offline before a notification; `0` never notifies |
 | `ACTL_ADB` | `adb` on `PATH`, then the usual SDK locations | Path of the `adb` binary used to start the adb server |
 | `ANDROID_ADB_SERVER_PORT` | `5037` | adb's own variable: the adb server's port on 127.0.0.1 |

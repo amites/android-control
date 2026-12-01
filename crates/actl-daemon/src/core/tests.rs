@@ -514,3 +514,51 @@ async fn unlock_reset_takes_a_connected_serial_only() {
     assert!(!d.unlock_cfg(Some(A)).disabled_by_failure());
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// The wait takes no lock and is no action; recording and permissions go where a phone's own commands go; the scoped
+/// task is asked about the ones that reach beyond the task's apps
+#[test]
+fn the_new_requests_take_the_lanes_and_checks_they_should() {
+    use crate::protocol::PermissionState;
+    let wait = Request::WaitForDevice { timeout_ms: 5000 };
+    assert!(matches!(lane(&wait), Lane::WaitDevice));
+    assert!(!wait.is_device_action(), "read-only: no stale drop, no refusal during a task");
+    assert_eq!(crate::tasks::scope_check(&wait), None, "no confirmation in a scoped task");
+    assert!(!crate::tasks::observes(&wait), "it doesn't show the agent the screen");
+    let start = Request::RecordStart { max_seconds: 60, bit_rate_mbps: 8, size: None };
+    let stop = Request::RecordStop { path: None };
+    let perm = Request::SetPermission { app: "x".into(), permission: "CAMERA".into(), state: PermissionState::Grant };
+    assert!(matches!(lane(&start), Lane::Apart) && matches!(lane(&perm), Lane::Apart));
+    assert!(matches!(lane(&stop), Lane::Install), "copying takes long: a long pass");
+    for r in [&start, &stop, &perm] {
+        assert!(r.is_device_action());
+    }
+    assert!(matches!(crate::tasks::scope_check(&start), Some(crate::tasks::Check::Always { .. })));
+    assert!(matches!(crate::tasks::scope_check(&perm), Some(crate::tasks::Check::Always { .. })));
+}
+
+#[test]
+fn the_new_requests_are_checked_before_the_phone() {
+    use crate::protocol::PermissionState;
+    let ok = |r: Request| check_request(&r).is_ok();
+    assert!(ok(Request::WaitForDevice { timeout_ms: 1000 }) && ok(Request::WaitForDevice { timeout_ms: 600_000 }));
+    assert!(!ok(Request::WaitForDevice { timeout_ms: 999 }) && !ok(Request::WaitForDevice { timeout_ms: 600_001 }));
+    let start = |s: u32, b: u32, size: Option<&str>| Request::RecordStart {
+        max_seconds: s,
+        bit_rate_mbps: b,
+        size: size.map(Into::into),
+    };
+    assert!(ok(start(5, 1, None)) && ok(start(1800, 20, Some("1080x2400"))));
+    assert!(!ok(start(4, 8, None)) && !ok(start(1801, 8, None)) && !ok(start(60, 0, None)) && !ok(start(60, 21, None)));
+    for bad in ["1080x2400; reboot", "$(id)", "1080 x 2400", "1080x", "x1080", "-1080x20", "1080x2400\nid"] {
+        assert!(!ok(start(60, 8, Some(bad))), "{bad:?}");
+    }
+    assert!(!ok(Request::RecordStop { path: Some("relative/dir".into()) }));
+    assert!(ok(Request::RecordStop { path: Some("/tmp/x".into()) }));
+    let perm =
+        |p: &str| Request::SetPermission { app: "x".into(), permission: p.into(), state: PermissionState::Revoke };
+    assert!(ok(perm("POST_NOTIFICATIONS")) && ok(perm("android.permission.CAMERA")));
+    for bad in ["x; rm -rf /", "a b", "$(id)", "a|b", ""] {
+        assert!(!ok(perm(bad)), "{bad:?}");
+    }
+}

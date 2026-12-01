@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>android-control</title>
+  <rect width="64" height="64" rx="14" fill="#0b1f17"/>
+  <rect x="18" y="7" width="28" height="50" rx="6" fill="none" stroke="#a3e635" stroke-width="5"/>
+  <circle cx="27" cy="22" r="4" fill="#a3e635"/>
+  <path d="M27 24 V37 H33" fill="none" stroke="#a3e635" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M35 33 L35 58 L41.500 51.500 L46.500 62 L53 59 L48 48.500 L57 48 Z" fill="#ffffff" stroke="#0b1f17" stroke-width="3" stroke-linejoin="round"/>
+</svg>

@@ -120,7 +120,7 @@ pub struct ActionFailure {
 }
 
 /// Facts about a [`Response::Text`] that clients act on
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Outcome {
     /// `android_tap_element` tapped nothing: no match, index out of range, or the element is covered
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -134,6 +134,23 @@ pub struct Outcome {
     /// A replacement can verify the desired value without sending any input.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery: Option<Delivery>,
+    /// Text input: the field that had focus when the text was sent, when it could be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// (Boxed: keeps [`Response`], which `Result`s carry as their error, small.)
+    pub target: Option<Box<FieldTarget>>,
+}
+
+/// A text field as one read of the screen showed it
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FieldTarget {
+    /// The element kind, such as `TextField` or `SecureTextField`
+    pub kind: String,
+    /// The hint or description naming the field; empty when it has none
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    /// The resource id; empty when it has none
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
 }
 
 /// What [`Request::Status`], [`Request::ListElements`], [`Request::ListApps`] and [`Request::AlertCheck`] report, as
@@ -274,8 +291,8 @@ impl Response {
     }
 
     pub fn field_readback(&self, req: &Request) -> Option<&'static str> {
-        if !matches!(req, Request::ReplaceText { .. })
-            && !matches!(req, Request::TypeText { text, .. } if !text.is_empty())
+        if !matches!(req, Request::ReplaceText { .. } | Request::ReplaceTextIn { .. })
+            && !matches!(req, Request::TypeText { text, .. } | Request::TypeTextInto { text, .. } if !text.is_empty())
         {
             return None;
         }
@@ -292,11 +309,13 @@ impl Response {
             Self::Text { outcome: Some(o), .. } if matches!(req, Request::TapElement { .. }) && o.tapped_nothing => {
                 Delivery::NotSent
             }
-            Self::Text { .. } if matches!(req, Request::TypeText { text, submit: false } if text.is_empty()) => {
+            Self::Text { .. } if matches!(req, Request::TypeText { text, submit: false } | Request::TypeTextInto { text, submit: false, .. } if text.is_empty()) => {
                 Delivery::NotSent
             }
-            Self::Text { outcome, .. } if matches!(req, Request::ReplaceText { .. }) => {
-                outcome.and_then(|o| o.delivery).unwrap_or(Delivery::Unknown)
+            Self::Text { outcome, .. }
+                if matches!(req, Request::ReplaceText { .. } | Request::ReplaceTextIn { .. }) =>
+            {
+                outcome.as_ref().and_then(|o| o.delivery).unwrap_or(Delivery::Unknown)
             }
             Self::Text { .. } if req.reports_delivery() => Delivery::Sent,
             Self::Error { failure: Some(f), .. } => f.delivery,

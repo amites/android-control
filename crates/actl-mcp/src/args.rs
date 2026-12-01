@@ -46,6 +46,18 @@ impl Args<'_> {
             }),
         }
     }
+    /// A whole number that fits `u32`, or `d` when not given
+    pub(crate) fn int_or(&self, k: &str, d: u32) -> Result<u32, String> {
+        match self.get(k) {
+            None => Ok(d),
+            Some(v) => number(v)
+                .filter(|x| *x >= 0.0 && x.fract() == 0.0 && *x <= f64::from(u32::MAX))
+                .map(|x| x as u32)
+                .ok_or_else(|| {
+                    actl_l10n::trf!("参数 {k} 要是非负整数", "parameter {k} must be a non-negative integer")
+                }),
+        }
+    }
     /// 连点次数：不给是 1，给了要是 1 到 [`MAX_TAP_COUNT`] 的整数
     pub(crate) fn count(&self, k: &str) -> Result<u32, String> {
         match self.u_or(k, 1)? {
@@ -136,6 +148,7 @@ pub fn to_request(name: &str, args: &Map<String, Value>) -> Result<Request, Stri
             limit: a.u_or("limit", 150)?,
             max_age_ms: 0,
             keep_locked: false,
+            full_text: a.b_or("full_text", false)?,
         },
         "android_scroll_collect" => {
             let limit = a.u_or("limit", protocol::MAX_SCROLL_ROWS)?;
@@ -178,10 +191,21 @@ pub fn to_request(name: &str, args: &Map<String, Value>) -> Result<Request, Stri
         "android_type_text" => {
             let text = a.s("text")?;
             let submit = a.b_or("submit", false)?;
-            if a.b_or("replace", false)? {
-                Request::ReplaceText { text, submit }
-            } else {
-                Request::TypeText { text, submit }
+            // an empty `field` names nothing: no check. One of only spaces is a mistake, refused below as too short
+            let given = a.s_or("field", "")?;
+            let field = (!given.is_empty()).then(|| given.trim().to_owned());
+            if field.as_ref().is_some_and(|f| f.chars().count() < protocol::MIN_FIELD_LEN) {
+                return Err(actl_l10n::trf!(
+                    "field 至少要 {} 个字符,什么都没输;写标签或 id 的一部分,或 password",
+                    "field needs at least {} characters, nothing typed; give a part of the label or id, or password",
+                    protocol::MIN_FIELD_LEN
+                ));
+            }
+            match (a.b_or("replace", false)?, field) {
+                (true, None) => Request::ReplaceText { text, submit },
+                (true, Some(field)) => Request::ReplaceTextIn { text, submit, field },
+                (false, None) => Request::TypeText { text, submit },
+                (false, Some(field)) => Request::TypeTextInto { text, submit, field },
             }
         }
         "android_press_button" => Request::PressButton { button: a.s("button")? },
@@ -215,6 +239,27 @@ pub fn to_request(name: &str, args: &Map<String, Value>) -> Result<Request, Stri
                 timeout_ms: (secs * 1000.0) as u64,
             }
         }
+        "android_wait_for_device" => {
+            let secs = a.f_or("timeout", protocol::WAIT_DEVICE_DEFAULT_SECS as f64)?;
+            Request::WaitForDevice { timeout_ms: (secs.clamp(0.0, 1e7) * 1000.0) as u64 }
+        }
+        "android_record_start" => Request::RecordStart {
+            max_seconds: a.int_or("max_seconds", protocol::RECORD_DEFAULT_SECONDS)?,
+            bit_rate_mbps: a.int_or("bit_rate_mbps", protocol::RECORD_DEFAULT_MBPS)?,
+            size: Some(a.s_or("size", "")?).filter(|s| !s.trim().is_empty()),
+        },
+        "android_record_stop" => {
+            Request::RecordStop { path: Some(a.s_or("path", "")?).filter(|s| !s.trim().is_empty()) }
+        }
+        "android_set_permission" => {
+            let state = a.s("state")?;
+            Request::SetPermission {
+                app: a.s("app")?,
+                permission: a.s("permission")?,
+                state: protocol::PermissionState::parse(&state)
+                    .ok_or(actl_l10n::tr!("state 只能是 grant 或 revoke", "state must be grant or revoke"))?,
+            }
+        }
         "android_wait_for" => {
             let secs = a.f_or("timeout", 5.0)?;
             if !(0.0..=30.0).contains(&secs) {
@@ -239,6 +284,7 @@ pub fn to_request(name: &str, args: &Map<String, Value>) -> Result<Request, Stri
         }
         other => return Err(actl_l10n::trf!("未知工具 {other}", "unknown tool {other}")),
     })
+    .and_then(|r| r.check_values().map(|()| r))
 }
 
 /// 操作后顺带返回什么

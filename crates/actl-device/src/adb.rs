@@ -497,6 +497,73 @@ pub(crate) async fn sync_send<S: AsyncRead + AsyncWrite + Unpin>(
     Ok(())
 }
 
+/// The longest remote path sync takes (adb's own limit)
+const SYNC_PATH_MAX: usize = 1024;
+/// Longest `FAIL` message read from a sync stream
+const SYNC_MESSAGE_MAX: usize = 4096;
+
+/// Copies `remote` from the phone into `out` (sync `RECV`), returning the bytes copied. Binary safe and streamed: the
+/// file is never held whole in memory. `size_hint` (the file's size, 0 when unknown) sets the time limit
+pub(crate) async fn pull<W: AsyncWrite + Unpin>(
+    serial: &str,
+    remote: &str,
+    out: &mut W,
+    size_hint: u64,
+) -> Result<u64> {
+    let bytes = usize::try_from(size_hint).unwrap_or(usize::MAX);
+    limit(actl_l10n::textf!("从手机取文件 {}", "pull {} from the phone", remote), transfer_limit(bytes), async {
+        let mut s = open_now(serial, "sync:").await?;
+        sync_recv(&mut s, remote, out).await
+    })
+    .await
+}
+
+/// The client side of one sync `RECV`, then `QUIT`: `DATA` packets until `DONE`, or `FAIL` with a message
+pub(crate) async fn sync_recv<S: AsyncRead + AsyncWrite + Unpin, W: AsyncWrite + Unpin>(
+    s: &mut S,
+    remote: &str,
+    out: &mut W,
+) -> Result<u64> {
+    if remote.is_empty() || remote.len() > SYNC_PATH_MAX || remote.contains('\0') {
+        return Err(DeviceError::InvalidInput(actl_l10n::text!("手机上的路径无效", "invalid path on the phone")));
+    }
+    s.write_all(&sync_header(b"RECV", remote.len())).await?;
+    s.write_all(remote.as_bytes()).await?;
+    s.flush().await?;
+    let mut total = 0u64;
+    let mut chunk = Vec::new();
+    loop {
+        let mut head = [0u8; 8];
+        s.read_exact(&mut head).await?;
+        let len = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
+        match &head[..4] {
+            b"DATA" => {
+                if len > SYNC_DATA_MAX {
+                    return Err(DeviceError::Adb(format!("sync: DATA packet of {len} bytes")));
+                }
+                chunk.resize(len, 0);
+                s.read_exact(&mut chunk).await?;
+                out.write_all(&chunk).await?;
+                total += len as u64;
+            }
+            // the length of `DONE` is unused
+            b"DONE" => break,
+            b"FAIL" => {
+                let mut msg = vec![0u8; len.min(SYNC_MESSAGE_MAX)];
+                s.read_exact(&mut msg).await?;
+                return Err(DeviceError::Adb(String::from_utf8_lossy(&msg).into_owned()));
+            }
+            other => {
+                return Err(DeviceError::Adb(format!("sync: unexpected reply {:?}", String::from_utf8_lossy(other))));
+            }
+        }
+    }
+    out.flush().await?;
+    // the file is complete either way; the phone only needs to be told we are done
+    let _ = s.write_all(&sync_header(b"QUIT", 0)).await;
+    Ok(total)
+}
+
 fn sync_header(id: &[u8; 4], len: usize) -> [u8; 8] {
     let mut h = [0u8; 8];
     h[..4].copy_from_slice(id);
@@ -564,6 +631,8 @@ pub mod fake {
         pub pushed: Vec<(String, Vec<u8>)>,
         /// What clients wrote for [`Reply::Stdin`]
         pub stdin: Vec<Vec<u8>>,
+        /// Files the sync service hands out (`RECV`): path → contents. Set before the client asks
+        pub served: std::collections::HashMap<String, Vec<u8>>,
     }
 
     pub struct Fake {
@@ -694,6 +763,25 @@ pub mod fake {
                         }
                         log.lock().unwrap().pushed.push((String::from_utf8(spec).unwrap(), data));
                         s.write_all(b"OKAY\0\0\0\0").await?;
+                    }
+                    b"RECV" => {
+                        let mut path = vec![0u8; len];
+                        s.read_exact(&mut path).await?;
+                        let served = log.lock().unwrap().served.get(&String::from_utf8(path).unwrap()).cloned();
+                        match served {
+                            Some(data) => {
+                                for chunk in data.chunks(super::SYNC_DATA_MAX) {
+                                    s.write_all(&super::sync_header(b"DATA", chunk.len())).await?;
+                                    s.write_all(chunk).await?;
+                                }
+                                s.write_all(b"DONE\0\0\0\0").await?;
+                            }
+                            None => {
+                                let msg = b"No such file or directory";
+                                s.write_all(&super::sync_header(b"FAIL", msg.len())).await?;
+                                s.write_all(msg).await?;
+                            }
+                        }
                     }
                     b"QUIT" => break,
                     other => panic!("unexpected sync request {other:?}"),
@@ -898,6 +986,72 @@ ZY22ABCD               authorizing usb:1-3 transport_id:15
         .await;
         let e = with_server(f.addr, push(SERIAL, b"abc", "/system/x", 0o644)).await.unwrap_err();
         assert!(matches!(e, DeviceError::Adb(m) if m.contains("Read-only")));
+    }
+
+    /// A binary file (every byte value, several packets) arrives whole and in order
+    #[tokio::test]
+    async fn pull_streams_a_binary_file_in_packets() {
+        let f = fake::start(|req| if req == "sync:" { Reply::Sync } else { Reply::Fail("unexpected".into()) }).await;
+        let data: Vec<u8> = (0..300_000u32).map(|i| (i % 256) as u8).collect();
+        f.log.lock().unwrap().served.insert("/data/local/tmp/x/seg_001.mp4".into(), data.clone());
+        let mut out = Vec::new();
+        let n = with_server(f.addr, pull(SERIAL, "/data/local/tmp/x/seg_001.mp4", &mut out, data.len() as u64))
+            .await
+            .unwrap();
+        assert_eq!(n, data.len() as u64);
+        assert_eq!(out, data);
+        // an empty file is a file
+        f.log.lock().unwrap().served.insert("/data/local/tmp/x/empty".into(), Vec::new());
+        let mut out = Vec::new();
+        assert_eq!(with_server(f.addr, pull(SERIAL, "/data/local/tmp/x/empty", &mut out, 0)).await.unwrap(), 0);
+        assert!(out.is_empty());
+    }
+
+    #[tokio::test]
+    async fn pull_of_a_missing_file_carries_the_phones_message() {
+        let f = fake::start(|req| if req == "sync:" { Reply::Sync } else { Reply::Fail("unexpected".into()) }).await;
+        let mut out = Vec::new();
+        let e = with_server(f.addr, pull(SERIAL, "/data/local/tmp/missing", &mut out, 0)).await.unwrap_err();
+        assert!(matches!(e, DeviceError::Adb(m) if m.contains("No such file")));
+        assert!(out.is_empty());
+    }
+
+    /// A stream cut short, an oversized packet and a bad path are errors, never a short file taken for a whole one
+    #[tokio::test]
+    async fn pull_refuses_broken_streams() {
+        fn data_then(cut: bool, big: bool) -> Reply {
+            Reply::Custom(std::sync::Arc::new(move |mut s: TcpStream| {
+                Box::pin(async move {
+                    let mut head = [0u8; 8];
+                    let _ = s.read_exact(&mut head).await;
+                    let len = u32::from_le_bytes(head[4..].try_into().unwrap()) as usize;
+                    let mut path = vec![0u8; len];
+                    let _ = s.read_exact(&mut path).await;
+                    let n = if big { SYNC_DATA_MAX + 1 } else { 1000 };
+                    let _ = s.write_all(&sync_header(b"DATA", n)).await;
+                    let _ = s.write_all(&vec![7u8; if cut { 10 } else { n }]).await;
+                    if cut {
+                        // the connection ends before the packet does
+                        drop(s);
+                    } else {
+                        tokio::time::sleep(Duration::from_millis(300)).await;
+                    }
+                })
+            }))
+        }
+        for (cut, big) in [(true, false), (false, true)] {
+            let f = fake::start(move |req| if req == "sync:" { data_then(cut, big) } else { Reply::Fail("x".into()) })
+                .await;
+            let mut out = Vec::new();
+            let e = with_server(f.addr, pull(SERIAL, "/data/local/tmp/a", &mut out, 0)).await.unwrap_err();
+            assert!(matches!(e, DeviceError::Io(_) | DeviceError::Adb(_)), "{e:?}");
+        }
+        let f = fake::start(|_| Reply::Sync).await;
+        for bad in ["", "a\0b", &"x".repeat(2000)] {
+            let mut out = Vec::new();
+            let e = with_server(f.addr, pull(SERIAL, bad, &mut out, 0)).await.unwrap_err();
+            assert!(matches!(e, DeviceError::InvalidInput(_)), "{bad:?}");
+        }
     }
 
     #[tokio::test]

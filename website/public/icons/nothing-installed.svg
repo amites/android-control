@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Nothing installed on the phone">
+  <title>Nothing installed on the phone</title>
+  <rect width="64" height="64" rx="14" fill="#0b1f17"/>
+  <g fill="none" stroke="#a3e635" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="20" y="10" width="24" height="44" rx="6"/>
+    <circle cx="32" cy="18" r="1.800" fill="#a3e635" stroke="none"/>
+    <path d="M26 33 l5 5 l8 -10" stroke="#ecfccb"/>
+  </g>
+</svg>

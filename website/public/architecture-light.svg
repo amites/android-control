@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 700" width="1300" height="700" role="img" aria-label="android-control architecture: AI clients start android-control mcp over stdio, and the optional control page serves browsers and remote agents over HTTPS; both talk to the daemon over a Unix socket. The daemon is the only process that talks to the phone, through the adb server and USB: adb shell commands for the element tree, screenshots and input, and the optional scrcpy-server for live video and a live finger">
+  <title>android-control architecture</title>
+  <defs><marker id="a-line" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#59636e"/></marker><marker id="a-brand" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#4d7c0f"/></marker><marker id="a-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#d97706"/></marker><marker id="a-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#dc2626"/></marker><marker id="a-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#16a34a"/></marker><marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#2563eb"/></marker><marker id="a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#7c3aed"/></marker><style>.sans{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', Helvetica, Arial, sans-serif} .mono{font-family:ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace}</style></defs>
+  <rect x="16" y="16" width="1010" height="668" rx="24" fill="none" stroke="#d0d7de" stroke-width="2" stroke-dasharray="7 5"/>
+  <text x="44" y="54" class="sans" text-anchor="start" style="font-size:15px;fill:#1f2328;font-weight:700">Linux or macOS host</text>
+  <text x="207.12650000000005" y="54" class="sans" text-anchor="start" style="font-size:15px;fill:#59636e">·  launchd, systemd user service or a terminal</text>
+  <rect x="48" y="88" width="290" height="112" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <text x="70" y="125.2" class="sans" text-anchor="start" style="font-size:19px;fill:#1f2328;font-weight:700">AI client</text>
+  <text x="70" y="160.4" class="sans" text-anchor="start" style="font-size:15px;fill:#59636e">Claude Code · Codex ·</text>
+  <text x="70" y="185.15" class="sans" text-anchor="start" style="font-size:15px;fill:#59636e">any MCP client</text>
+  <path d="M193 202 L193 258" fill="none" stroke="#59636e" stroke-width="2" marker-end="url(#a-line)"/>
+  <text x="209" y="236" class="mono" text-anchor="start" style="font-size:14px;fill:#59636e">MCP · stdio</text>
+  <rect x="48" y="262" width="290" height="112" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <text x="70" y="298.4" class="sans" text-anchor="start" style="font-size:18px;fill:#1f2328;font-weight:700">android-control mcp</text>
+  <text x="70" y="333.04999999999995" class="sans" text-anchor="start" style="font-size:15px;fill:#59636e">one per agent session,</text>
+  <text x="70" y="357.79999999999995" class="sans" text-anchor="start" style="font-size:15px;fill:#59636e">a thin client</text>
+  <rect x="48" y="420" width="290" height="160" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5" stroke-dasharray="7 5"/>
+  <rect x="245.2" y="438.12" width="76.8" height="26" rx="13" fill="#d0d7de"/>
+  <text x="283.6" y="455.62" class="sans" text-anchor="middle" style="font-size:13px;font-weight:600;fill:#1f2328">optional</text>
+  <text x="70" y="457.2" class="sans" text-anchor="start" style="font-size:19px;fill:#1f2328;font-weight:700">Control page</text>
+  <text x="70" y="490.75" class="mono" text-anchor="start" style="font-size:14px;fill:#59636e">android-control viewer</text>
+  <text x="70" y="513.85" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">live H.264 · AI tasks</text>
+  <text x="70" y="536.95" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">HTTP MCP at /mcp</text>
+  <path d="M193 652 L193 584" fill="none" stroke="#59636e" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#a-line)"/>
+  <text x="209" y="622" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">browsers, remote agents</text>
+  <text x="209" y="644" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">HTTPS, login</text>
+  <path d="M340 318 L408 318" fill="none" stroke="#59636e" stroke-width="2" marker-end="url(#a-line)"/>
+  <text x="374" y="304" class="mono" text-anchor="middle" style="font-size:13px;fill:#59636e">Unix</text>
+  <text x="374" y="344" class="mono" text-anchor="middle" style="font-size:13px;fill:#59636e">socket</text>
+  <path d="M340 500 L408 500" fill="none" stroke="#59636e" stroke-width="2" marker-end="url(#a-line)"/>
+  <text x="374" y="486" class="mono" text-anchor="middle" style="font-size:13px;fill:#59636e">Unix</text>
+  <text x="374" y="526" class="mono" text-anchor="middle" style="font-size:13px;fill:#59636e">socket</text>
+  <rect x="412" y="88" width="584" height="432" rx="20" fill="#f7fee7" stroke="#65a30d" stroke-width="2.5"/>
+  <text x="440" y="132" class="sans" text-anchor="start" style="font-size:26px;fill:#3f6212;font-weight:700">android-control daemon</text>
+  <text x="440" y="160" class="sans" text-anchor="start" style="font-size:15px;fill:#59636e">the core: the only process that talks to the phone</text>
+  <rect x="436" y="180" width="536" height="104" rx="14" fill="#ffffff" stroke="#bef264" stroke-width="1.5"/>
+  <text x="458" y="215.6" class="sans" text-anchor="start" style="font-size:17px;fill:#1f2328;font-weight:700">Device supervision</text>
+  <text x="458" y="248.95" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">adb wire protocol · plug and unplug from track-devices</text>
+  <text x="458" y="272.95" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">state machine: absent → authorized → ready</text>
+  <rect x="436" y="298" width="536" height="104" rx="14" fill="#ffffff" stroke="#bef264" stroke-width="1.5"/>
+  <text x="458" y="333.6" class="sans" text-anchor="start" style="font-size:17px;fill:#1f2328;font-weight:700">Tasks and supervisor</text>
+  <text x="458" y="366.95000000000005" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">pause · take over · confirm before risky steps</text>
+  <text x="458" y="390.95000000000005" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">one operator at a time, every step recorded</text>
+  <rect x="436" y="416" width="536" height="80" rx="14" fill="#ffffff" stroke="#bef264" stroke-width="1.5"/>
+  <text x="458" y="451.6" class="sans" text-anchor="start" style="font-size:17px;fill:#1f2328;font-weight:700">Lock screen and alerts</text>
+  <text x="458" y="484.95000000000005" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">auto-unlock (opt-in, one attempt) · Telegram or Bark</text>
+  <path d="M704 522 L704 566" fill="none" stroke="#59636e" stroke-width="2" marker-end="url(#a-line)"/>
+  <text x="720" y="550" class="mono" text-anchor="start" style="font-size:13px;fill:#59636e">adb wire protocol</text>
+  <rect x="412" y="570" width="584" height="92" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5"/>
+  <text x="434" y="606.4" class="sans" text-anchor="start" style="font-size:18px;fill:#1f2328;font-weight:700">adb server</text>
+  <text x="434" y="639.4" class="sans" text-anchor="start" style="font-size:14px;fill:#59636e">127.0.0.1:5037 · started with adb, shared with other tools</text>
+  <path d="M998 616 L1062 616" fill="none" stroke="#59636e" stroke-width="2" marker-end="url(#a-line)"/>
+  <text x="1030" y="604" class="mono" text-anchor="middle" style="font-size:13px;fill:#59636e">USB</text>
+  <rect x="1066" y="88" width="218" height="574" rx="34" fill="#f7fee7" stroke="#65a30d" stroke-width="2.5"/>
+  <rect x="1145" y="100" width="60" height="8" rx="4" fill="#65a30d"/>
+  <text x="1175" y="140" class="sans" text-anchor="middle" style="font-size:18px;fill:#3f6212;font-weight:700">Android phone</text>
+  <rect x="1080" y="160" width="190" height="150" rx="14" fill="#ffffff" stroke="#bef264" stroke-width="1.5"/>
+  <text x="1096" y="188.8" class="sans" text-anchor="start" style="font-size:16px;fill:#1f2328;font-weight:700">adb shell</text>
+  <text x="1096" y="221.60000000000002" class="sans" text-anchor="start" style="font-size:13px;fill:#59636e">uiautomator dump</text>
+  <text x="1096" y="245.60000000000002" class="sans" text-anchor="start" style="font-size:13px;fill:#59636e">screencap · input</text>
+  <text x="1096" y="269.6" class="sans" text-anchor="start" style="font-size:13px;fill:#59636e">am · dumpsys</text>
+  <rect x="1080" y="326" width="190" height="164" rx="14" fill="#ffffff" stroke="#bef264" stroke-width="1.5" stroke-dasharray="7 5"/>
+  <text x="1096" y="354.8" class="sans" text-anchor="start" style="font-size:16px;fill:#1f2328;font-weight:700">scrcpy-server</text>
+  <text x="1096" y="387.6" class="sans" text-anchor="start" style="font-size:13px;fill:#59636e">opt-in, pinned v5.0.1</text>
+  <text x="1096" y="411.6" class="sans" text-anchor="start" style="font-size:13px;fill:#59636e">H.264 video</text>
+  <text x="1096" y="435.6" class="sans" text-anchor="start" style="font-size:13px;fill:#59636e">live finger</text>
+  <text x="1096" y="459.6" class="sans" text-anchor="start" style="font-size:13px;fill:#59636e">clipboard · app names</text>
+  <text x="1175" y="548" class="sans" text-anchor="middle" style="font-size:13px;fill:#59636e">nothing installed:</text>
+  <text x="1175" y="570" class="sans" text-anchor="middle" style="font-size:13px;fill:#59636e">the jar is pushed to</text>
+  <text x="1175" y="592" class="sans" text-anchor="middle" style="font-size:13px;fill:#59636e">/data/local/tmp and run</text>
+  <text x="1175" y="614" class="sans" text-anchor="middle" style="font-size:13px;fill:#59636e">with app_process</text>
+</svg>

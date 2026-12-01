@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 720" width="1300" height="720" role="img" aria-label="Control page and remote access: an operator browser with an operating token, a read-only viewer with a read-only token, a remote AI client with a Bearer token on /mcp, and an agent platform that keeps the login while its agent gets only the task token. The viewer checks every request and passes it to the daemon over the Unix socket; the daemon enforces tasks and drives the phone through adb">
+  <title>Control page and remote access</title>
+  <defs><marker id="a-line" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#9198a1"/></marker><marker id="a-brand" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#a3e635"/></marker><marker id="a-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#f59e0b"/></marker><marker id="a-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#ef4444"/></marker><marker id="a-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#22c55e"/></marker><marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#60a5fa"/></marker><marker id="a-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 Z" fill="#a78bfa"/></marker><style>.sans{font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', Helvetica, Arial, sans-serif} .mono{font-family:ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace}</style></defs>
+  <text x="40" y="48" class="sans" text-anchor="start" style="font-size:24px;fill:#e6edf3;font-weight:700">Control page and remote access: four roles, four credentials</text>
+  <text x="40" y="76" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">Binds 127.0.0.1 by default; --lan adds the local network over HTTPS (Tailscale&#x27;s 100.64/10 too). Every HTTP request needs a token.</text>
+  <rect x="40" y="110" width="600" height="120" rx="14" fill="#0f2a1a" stroke="#22c55e" stroke-width="1.5"/>
+  <rect x="548.4" y="127.16" width="75.6" height="26" rx="13" fill="#22c55e"/>
+  <text x="586.2" y="144.66" class="sans" text-anchor="middle" style="font-size:13px;font-weight:600;fill:#0f2a1a">operate</text>
+  <text x="62" y="145.6" class="sans" text-anchor="start" style="font-size:17px;fill:#86efac;font-weight:700">1. Operator browser (local or LAN)</text>
+  <text x="62" y="180.95" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">Holds an operating token (a 30-day login cookie)</text>
+  <text x="62" y="206.95" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">Watch · tap and type · start and approve tasks</text>
+  <path d="M642 170 L716 170" fill="none" stroke="#22c55e" stroke-width="2" marker-end="url(#a-ok)"/>
+  <text x="679" y="158" class="mono" text-anchor="middle" style="font-size:12px;fill:#9198a1">HTTPS</text>
+  <rect x="40" y="250" width="600" height="120" rx="14" fill="#0f1d33" stroke="#60a5fa" stroke-width="1.5"/>
+  <rect x="569.5" y="267.16" width="54.5" height="26" rx="13" fill="#60a5fa"/>
+  <text x="596.7" y="284.66" class="sans" text-anchor="middle" style="font-size:13px;font-weight:600;fill:#0f1d33">view</text>
+  <text x="62" y="285.6" class="sans" text-anchor="start" style="font-size:17px;fill:#93c5fd;font-weight:700">2. Read-only viewer</text>
+  <text x="62" y="320.95000000000005" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">Holds a --read-only token: reads and video only</text>
+  <text x="62" y="346.95000000000005" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">Watch the screen and tasks; no actions, no unlock, no /mcp</text>
+  <path d="M642 310 L716 310" fill="none" stroke="#60a5fa" stroke-width="2" marker-end="url(#a-blue)"/>
+  <text x="679" y="298" class="mono" text-anchor="middle" style="font-size:12px;fill:#9198a1">HTTPS</text>
+  <rect x="40" y="390" width="600" height="120" rx="14" fill="#22272e" stroke="#3d444d" stroke-width="1.5"/>
+  <rect x="554.3" y="407.16" width="69.7" height="26" rx="13" fill="#3d444d"/>
+  <text x="589.2" y="424.66" class="sans" text-anchor="middle" style="font-size:13px;font-weight:600;fill:#e6edf3">Bearer</text>
+  <text x="62" y="425.6" class="sans" text-anchor="start" style="font-size:17px;fill:#e6edf3;font-weight:700">3. Remote AI client (another machine)</text>
+  <text x="62" y="460.95000000000005" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">HTTPS /mcp with Authorization: Bearer &lt;token&gt;</text>
+  <text x="62" y="486.95000000000005" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">or android-control mcp --url for stdio-only clients</text>
+  <path d="M642 450 L716 450" fill="none" stroke="#9198a1" stroke-width="2" marker-end="url(#a-line)"/>
+  <text x="679" y="438" class="mono" text-anchor="middle" style="font-size:12px;fill:#9198a1">/mcp</text>
+  <rect x="40" y="530" width="600" height="120" rx="14" fill="#1f1533" stroke="#a78bfa" stroke-width="1.5"/>
+  <rect x="569.3" y="547.16" width="54.7" height="26" rx="13" fill="#a78bfa"/>
+  <text x="596.7" y="564.66" class="sans" text-anchor="middle" style="font-size:13px;font-weight:600;fill:#1f1533">split</text>
+  <text x="62" y="565.6" class="sans" text-anchor="start" style="font-size:17px;fill:#c4b5fd;font-weight:700">4. Agent platform (task run --url)</text>
+  <text x="62" y="600.95" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">The platform keeps the login: open, pause, approve</text>
+  <text x="62" y="626.95" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">The agent gets the task token only: /mcp and finish</text>
+  <path d="M642 590 L716 590" fill="none" stroke="#a78bfa" stroke-width="2" marker-end="url(#a-purple)"/>
+  <text x="679" y="578" class="mono" text-anchor="middle" style="font-size:12px;fill:#9198a1">2 tokens</text>
+  <rect x="720" y="110" width="330" height="540" rx="20" fill="#132210" stroke="#84cc16" stroke-width="2.5"/>
+  <text x="744" y="148" class="sans" text-anchor="start" style="font-size:20px;fill:#bef264;font-weight:700">android-control viewer</text>
+  <text x="744" y="174" class="mono" text-anchor="start" style="font-size:13px;fill:#9198a1">127.0.0.1:8200 · --lan HTTPS</text>
+  <rect x="736" y="192" width="298" height="138" rx="14" fill="#1a2c14" stroke="#3f6212" stroke-width="1.5"/>
+  <text x="752" y="220.0" class="sans" text-anchor="start" style="font-size:15px;fill:#e6edf3;font-weight:700">Checks on every request</text>
+  <text x="752" y="250.25" class="sans" text-anchor="start" style="font-size:13px;fill:#9198a1">· loopback, LAN, Tailscale only</text>
+  <text x="752" y="272.25" class="sans" text-anchor="start" style="font-size:13px;fill:#9198a1">· Host, Origin, Sec-Fetch-Site</text>
+  <text x="752" y="294.25" class="sans" text-anchor="start" style="font-size:13px;fill:#9198a1">· 20 wrong tokens a minute, then 429</text>
+  <text x="752" y="316.25" class="sans" text-anchor="start" style="font-size:13px;fill:#9198a1">· self-signed or your own cert</text>
+  <rect x="736" y="342" width="298" height="116" rx="14" fill="#1a2c14" stroke="#3f6212" stroke-width="1.5"/>
+  <text x="752" y="370.0" class="sans" text-anchor="start" style="font-size:15px;fill:#e6edf3;font-weight:700">Tokens</text>
+  <text x="752" y="400.25" class="sans" text-anchor="start" style="font-size:13px;fill:#9198a1">· viewer-tokens.json (0600)</text>
+  <text x="752" y="422.25" class="sans" text-anchor="start" style="font-size:13px;fill:#9198a1">· changes apply at once</text>
+  <text x="752" y="444.25" class="sans" text-anchor="start" style="font-size:13px;fill:#9198a1">· revoked streams end within 5 s</text>
+  <rect x="736" y="470" width="298" height="116" rx="14" fill="#1a2c14" stroke="#3f6212" stroke-width="1.5"/>
+  <text x="752" y="498.0" class="sans" text-anchor="start" style="font-size:15px;fill:#e6edf3;font-weight:700">Tasks</text>
+  <text x="752" y="528.25" class="sans" text-anchor="start" style="font-size:13px;fill:#9198a1">· the open stream is the lease</text>
+  <text x="752" y="550.25" class="sans" text-anchor="start" style="font-size:13px;fill:#9198a1">· a task token acts for its task</text>
+  <text x="752" y="572.25" class="sans" text-anchor="start" style="font-size:13px;fill:#9198a1">· it can&#x27;t pause or approve itself</text>
+  <path d="M1052 300 L1102 300" fill="none" stroke="#a3e635" stroke-width="2" marker-end="url(#a-brand)"/>
+  <text x="1077" y="288" class="mono" text-anchor="middle" style="font-size:12px;fill:#9198a1">Unix</text>
+  <text x="1077" y="320" class="mono" text-anchor="middle" style="font-size:12px;fill:#9198a1">socket</text>
+  <rect x="1106" y="230" width="168" height="140" rx="14" fill="#132210" stroke="#84cc16" stroke-width="1.5"/>
+  <text x="1122" y="260.4" class="sans" text-anchor="start" style="font-size:18px;fill:#bef264;font-weight:700">daemon</text>
+  <text x="1122" y="291.29999999999995" class="sans" text-anchor="start" style="font-size:13px;fill:#9198a1">enforces tasks,</text>
+  <text x="1122" y="312.29999999999995" class="sans" text-anchor="start" style="font-size:13px;fill:#9198a1">scopes and</text>
+  <text x="1122" y="333.29999999999995" class="sans" text-anchor="start" style="font-size:13px;fill:#9198a1">confirmations</text>
+  <path d="M1190 372 L1190 446" fill="none" stroke="#a3e635" stroke-width="2" marker-end="url(#a-brand)"/>
+  <text x="1202" y="414" class="mono" text-anchor="start" style="font-size:12px;fill:#9198a1">adb</text>
+  <rect x="1106" y="450" width="168" height="110" rx="14" fill="#1a2c14" stroke="#3f6212" stroke-width="1.5"/>
+  <text x="1122" y="480.4" class="sans" text-anchor="start" style="font-size:18px;fill:#e6edf3;font-weight:700">Android</text>
+  <text x="1122" y="511.29999999999995" class="sans" text-anchor="start" style="font-size:13px;fill:#9198a1">phone on USB</text>
+  <text x="40" y="690" class="sans" text-anchor="start" style="font-size:14px;fill:#9198a1">For use over the internet, prefer Tailscale; behind a reverse proxy (frp, nginx, cloudflared), use HTTPS on the proxy.</text>
+</svg>

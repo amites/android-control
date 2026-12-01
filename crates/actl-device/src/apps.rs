@@ -336,6 +336,69 @@ pub(crate) async fn uninstall(dev: &Device, package: &str) -> Result<()> {
     install_result(&out)
 }
 
+/// A permission name as `pm` takes it: letters, digits, `_` and `.` only
+fn check_permission(permission: &str) -> Result<()> {
+    let ok = !permission.is_empty()
+        && permission.len() <= 200
+        && permission.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.');
+    if ok {
+        Ok(())
+    } else {
+        Err(DeviceError::InvalidInput(actl_l10n::textf!(
+            "{:?} 不是权限名",
+            "{:?} is not a permission name",
+            permission
+        )))
+    }
+}
+
+/// Why `pm grant` / `pm revoke` refused, in words that say what to do, followed by the phone's own first line. `None`
+/// when it worked
+pub(crate) fn permission_error(code: i32, out: &str) -> Option<String> {
+    let failed = code != 0
+        || out.lines().any(|l| {
+            let l = l.trim();
+            l.starts_with("Exception") || l.starts_with("Error") || l.contains("SecurityException")
+        });
+    if !failed {
+        return None;
+    }
+    let said = out.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("(no text)");
+    let lower = out.to_ascii_lowercase();
+    let why = if lower.contains("has not requested permission") {
+        actl_l10n::tr!("这个 App 没有声明这个权限", "the app does not declare this permission")
+    } else if lower.contains("not a changeable permission") || lower.contains("not a runtime permission") {
+        actl_l10n::tr!(
+            "这不是可以授予或撤销的运行时权限(或被系统固定了)",
+            "this is not a runtime permission that can be granted or revoked (or the system has fixed it)"
+        )
+    } else if lower.contains("unknown permission") {
+        actl_l10n::tr!("手机不认识这个权限", "the phone does not know this permission")
+    } else if lower.contains("unknown package") || lower.contains("not installed") || lower.contains("failed to find") {
+        actl_l10n::tr!("这个 App 没有安装", "the app is not installed")
+    } else if lower.contains("unknown command") || lower.contains("usage:") {
+        actl_l10n::tr!(
+            "这台手机的 pm 不支持 grant/revoke(要 Android 6 或更新)",
+            "this phone's pm has no grant/revoke (Android 6 or newer needed)"
+        )
+    } else {
+        actl_l10n::tr!("手机拒绝了", "the phone refused")
+    };
+    Some(actl_l10n::trf!("{why}。手机的原话:{said}", "{why}. The phone said: {said}"))
+}
+
+pub(crate) async fn set_permission(dev: &Device, package: &str, permission: &str, grant: bool) -> Result<()> {
+    check_package(package)?;
+    check_permission(permission)?;
+    let verb = if grant { "grant" } else { "revoke" };
+    let cmd = format!("pm {verb} {} {}", quote(package), quote(permission));
+    let (code, out) = dev.shell_status(&cmd, QUERY).await?;
+    match permission_error(code, &out) {
+        None => Ok(()),
+        Some(m) => Err(DeviceError::Refused(m)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -471,6 +534,58 @@ mod tests {
         with_server(f.addr, dev.install(&path)).await.unwrap();
         assert_eq!(f.log.lock().unwrap().stdin, vec![apk]);
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn permission_refusals_are_explained_with_the_phones_words() {
+        assert!(permission_error(0, "").is_none());
+        let e = permission_error(
+            1,
+            "Exception occurred while executing 'grant':\njava.lang.SecurityException: Package com.x has not requested permission android.permission.CAMERA",
+        )
+        .unwrap();
+        assert!(e.contains("does not declare") && e.contains("Exception occurred"), "{e}");
+        let e = permission_error(
+            255,
+            "java.lang.SecurityException: Permission android.permission.INTERNET is not a changeable permission type",
+        )
+        .unwrap();
+        assert!(e.contains("not a runtime permission"), "{e}");
+        assert!(permission_error(0, "Error: Unknown permission: x").unwrap().contains("does not know"));
+        assert!(permission_error(1, "").is_some());
+    }
+
+    /// Nothing but a package and a permission name reaches the phone's shell
+    #[tokio::test]
+    async fn set_permission_sends_pm_and_refuses_injection() {
+        let f = fake::start(|req| match req {
+            r if r.ends_with(":features") => Reply::Message("shell_v2".into()),
+            "shell,v2,raw:pm grant com.example.app android.permission.POST_NOTIFICATIONS" => fake::shell("", 0),
+            "shell,v2,raw:pm revoke com.example.app android.permission.CAMERA" => {
+                fake::shell("java.lang.SecurityException: Package com.example.app has not requested permission android.permission.CAMERA\n", 1)
+            }
+            other => Reply::Fail(format!("unexpected {other}")),
+        })
+        .await;
+        let dev = Device { serial: "S".into() };
+        with_server(f.addr, dev.set_permission("com.example.app", "android.permission.POST_NOTIFICATIONS", true))
+            .await
+            .unwrap();
+        let e = with_server(f.addr, dev.set_permission("com.example.app", "android.permission.CAMERA", false))
+            .await
+            .unwrap_err();
+        assert!(matches!(e, DeviceError::Refused(m) if m.contains("does not declare")));
+        for (app, perm) in [
+            ("com.example.app", "x; rm -rf /"),
+            ("com.example.app", "$(reboot)"),
+            ("com.example.app", ""),
+            ("x; reboot", "android.permission.CAMERA"),
+            ("com.example.app && id", "android.permission.CAMERA"),
+        ] {
+            let e = with_server(f.addr, dev.set_permission(app, perm, true)).await.unwrap_err();
+            assert!(matches!(e, DeviceError::InvalidInput(_)), "{app} {perm}");
+        }
+        assert!(f.requests().iter().all(|r| !r.contains("rm -rf") && !r.contains("reboot")), "{:?}", f.requests());
     }
 
     #[tokio::test]

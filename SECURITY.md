@@ -80,7 +80,7 @@ recommended). Everything is meant to run as your regular user.
 
 ## Developer tools
 
-`ANDROID_CONTROL_DEV_TOOLS=1` adds six MCP tools that reach well beyond the screen. They are off by default; turn them
+`ANDROID_CONTROL_DEV_TOOLS=1` adds nine MCP tools that reach well beyond the screen. They are off by default; turn them
 on for the work that needs them and off again afterwards.
 
 - **`android_web_eval` runs arbitrary JavaScript** in any debuggable Chrome tab or WebView (found over Chrome DevTools
@@ -94,6 +94,21 @@ on for the work that needs them and off again afterwards.
   the system dropbox. Both end up in the agent's context and can contain private data.
 - **`android_uninstall_app` deletes an app and its data.** A system app is only removed when given by its exact
   package name.
+- **`android_record_start` and `android_record_stop` record the screen.** The recording captures everything on screen,
+  including notifications from other apps. Nothing is captured while the screen is off, and the segment may end then.
+  DRM and secure windows are black. The recorder runs on the phone and keeps going if the cable is unplugged, writing
+  into a private directory under `/data/local/tmp`; `android_record_stop` copies the segments to a directory on the
+  machine that runs the daemon (by default `recordings/<UTC time>/` in the data directory, mode 0700; files mode 0600,
+  never overwriting an existing file) and deletes them from the phone. The files are not encrypted. A recording is
+  large: about 60 MB per minute at the default 8 Mbps, up to roughly 4.5 GB at 20 Mbps for 30 minutes. It is written to
+  the phone's `/data/local/tmp` first and then copied to this machine; free space is not checked on either side. If the
+  copy fails, the recording stays on the phone for another `android_record_stop`. A task limited to
+  some apps is asked before a recording starts, and before one is saved to a directory the caller chose.
+- **`android_set_permission` grants or revokes a runtime permission** of any installed app with `pm grant` or
+  `pm revoke`, so an agent can give an app access (camera, notifications, location) without the prompt on the phone.
+  Revoking a permission makes Android kill the app's process. It is meant for test builds. The permission name may hold
+  only letters, digits, `_` and `.`. Appops are not supported. A task limited to some apps is asked first.
 - **The switch is not a permission boundary.** `ANDROID_CONTROL_DEV_TOOLS` only decides whether the MCP server offers
-  these tools. The daemon always accepts the requests, so anyone who can reach the control socket (mode 0600: the same
-  user, or root) can use them with the switch off.
+  these tools; it hides them in the MCP server and nothing more. The daemon's control socket accepts these requests (web
+  evaluation, install, uninstall, recording, permission changes, logs) from any process running as the same user, or as
+  root (the socket is mode 0600), with the switch off.

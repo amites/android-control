@@ -5,6 +5,7 @@
 
 use super::super::key;
 use super::super::*;
+use crate::protocol::MIN_FIELD_LEN;
 
 /// After a replacement the field is read back this many times until it holds the text (each read waits for the
 /// screen to go idle, so two is already a couple of seconds)
@@ -12,6 +13,10 @@ const READBACK_TRIES: u32 = 2;
 /// Kinds of field whose text can be read back. A password field shows dots, so it can't be checked
 const READABLE: [&str; 3] = ["TextField", "SearchField", "TextView"];
 const SECURE: &str = "SecureTextField";
+/// What a resource id's package part ends with: `com.app:id/email` is the field `email`
+const ID_SEP: &str = ":id/";
+/// `field` values that name any password field
+const SECURE_WORDS: [&str; 2] = ["password", "secure"];
 /// Between the characters typed again one by one when an app dropped the end of the text
 const REPAIR_GAP: Duration = Duration::from_millis(150);
 /// After a paste, before the clipboard is put back: the app reads the clipboard when the paste key arrives
@@ -39,6 +44,78 @@ impl Focus {
 
     fn same_field(&self, o: &Focus) -> bool {
         if !self.id.is_empty() || !o.id.is_empty() { self.id == o.id } else { self.origin == o.origin }
+    }
+
+    /// What to call the field: its label, else the last part of its resource id; `None` when it has neither
+    fn name(&self) -> Option<&str> {
+        let id = self.id.rsplit_once(ID_SEP).map_or(self.id.as_str(), |(_, last)| last);
+        [self.label.as_str(), id].into_iter().find(|s| !s.is_empty())
+    }
+
+    /// The field in words, for the result: `the password field “Password”`, `“Email” (TextField)`, or just its
+    /// kind. Never its value
+    fn describe(&self) -> String {
+        match (self.name(), self.secure()) {
+            (Some(n), true) => actl_l10n::trf!("密码框“{n}”", "the password field “{n}”"),
+            (None, true) => actl_l10n::tr!("密码框", "the password field").into(),
+            (Some(n), false) => format!("“{n}” ({})", self.kind),
+            (None, false) => self.kind.clone(),
+        }
+    }
+
+    /// ` into <field>`, for the end of a success message
+    fn phrase_into(&self) -> String {
+        actl_l10n::trf!("到{}", " into {}", self.describe())
+    }
+
+    /// The field as data for the response
+    fn target(&self) -> FieldTarget {
+        FieldTarget { kind: self.kind.clone(), label: self.label.clone(), id: self.id.clone() }
+    }
+
+    /// Whether `wanted` (the caller's `field`) names this field. `password` and `secure` name only a password
+    /// field, never a plain one. Anything else, at least [`MIN_FIELD_LEN`] characters, names a field whose kind it
+    /// equals or whose label or resource id contains it; case doesn't matter
+    fn is_named(&self, wanted: &str) -> bool {
+        let w = wanted.trim().to_lowercase();
+        if SECURE_WORDS.contains(&w.as_str()) {
+            return self.secure();
+        }
+        w.chars().count() >= MIN_FIELD_LEN
+            && (self.kind.to_lowercase() == w
+                || self.label.to_lowercase().contains(&w)
+                || self.id.to_lowercase().contains(&w))
+    }
+}
+
+/// The `field` the caller gave, when it says anything: an empty one is no `field`
+fn wanted_field(field: Option<&str>) -> Option<&str> {
+    field.map(str::trim).filter(|f| !f.is_empty())
+}
+
+/// Before anything is typed: the focused field must be the one `field` names. Without `field` nothing is checked.
+/// With it and no readable focused field the text isn't typed blind
+fn check_field(field: Option<&str>, focus: Option<&Focus>) -> Result<(), String> {
+    let Some(wanted) = wanted_field(field) else { return Ok(()) };
+    if wanted.chars().count() < MIN_FIELD_LEN {
+        return Err(actl_l10n::trf!(
+            "field 至少要 {MIN_FIELD_LEN} 个字符,什么都没输",
+            "field needs at least {MIN_FIELD_LEN} characters; nothing typed"
+        ));
+    }
+    match focus {
+        Some(f) if f.is_named(wanted) => Ok(()),
+        Some(f) => {
+            let now = f.describe();
+            Err(actl_l10n::trf!(
+                "当前获得焦点的是 {now},不是“{wanted}”,什么都没输;先用 android_tap_element 点中要输入的输入框,再输入",
+                "The focused field is {now}, not “{wanted}”; nothing typed. Tap the field you mean first (android_tap_element), then type"
+            ))
+        }
+        None => Err(actl_l10n::trf!(
+            "读不出当前获得焦点的输入框,核对不了是不是“{wanted}”,什么都没输;先用 android_tap_element 点中要输入的输入框,再输入",
+            "Couldn't read which field has focus, so “{wanted}” can't be checked; nothing typed. Tap the field you mean first (android_tap_element), then type"
+        )),
     }
 }
 
@@ -184,8 +261,10 @@ impl Daemon {
         g: &mut Inner,
         text: &str,
         submit: bool,
-        field_verified: &mut Option<bool>,
+        field: Option<&str>,
+        outcome: &mut Outcome,
     ) -> crate::error::Result<String> {
+        let field_verified = &mut outcome.field_verified;
         let device = self.ready_device(g).map_err(Error::preflight)?;
         self.ensure_unlocked_for(g, Feeds::Text).await.map_err(Error::preflight)?;
         let n = text.chars().count();
@@ -206,6 +285,9 @@ impl Daemon {
             Err(e) if no_tree(&e) => None,
             Err(e) => return Err(Error::preflight(e)),
         };
+        check_field(field, before.as_ref()).map_err(Error::preflight)?;
+        outcome.target = before.as_ref().map(|f| Box::new(f.target()));
+        let into = before.as_ref().map(Focus::phrase_into).unwrap_or_default();
         self.send_text(g, &device, text).await?;
         // an app that refreshes its field as you type can swallow characters, and nothing reports it: the field is
         // read back, a missing end is typed again, and Enter isn't pressed on a text that doesn't match
@@ -252,11 +334,7 @@ impl Daemon {
                 )
             })?;
         }
-        Ok(actl_l10n::trf!(
-            "已输入 {n} 个字符{note}{}",
-            "Typed {n} characters{note}{}",
-            if submit { actl_l10n::tr!(",并按了回车", " and pressed Enter") } else { "" }
-        ))
+        Ok(typed(n, &into, &note, submit))
     }
 
     /// Reads the field typing started in and judges what arrived; an end the app dropped is typed again
@@ -303,7 +381,9 @@ impl Daemon {
         g: &mut Inner,
         text: &str,
         submit: bool,
-    ) -> crate::error::Result<(String, Delivery)> {
+        field: Option<&str>,
+        outcome: &mut Outcome,
+    ) -> crate::error::Result<String> {
         let device = self.ready_device(g).map_err(Error::preflight)?;
         self.ensure_unlocked_for(g, Feeds::Text).await.map_err(Error::preflight)?;
         let read = match Box::pin(self.read_screen(g)).await {
@@ -311,7 +391,9 @@ impl Daemon {
             Err(e) if no_tree(&e) => return Err(Error::preflight(no_tree_text())),
             Err(e) => return Err(Error::preflight(e)),
         };
-        let field = match focus_of(&read.src) {
+        let focus = focus_of(&read.src);
+        check_field(field, focus.as_ref()).map_err(Error::preflight)?;
+        let field = match focus {
             Some(f) if f.secure() => {
                 return Err(Error::preflight(actl_l10n::tr!(
                     "获得焦点的是密码框，读不出内容、核对不了，没有替换",
@@ -326,6 +408,8 @@ impl Daemon {
                 )));
             }
         };
+        outcome.target = Some(Box::new(field.target()));
+        let what = field.describe();
         let old = field.value.clone();
         if old != text {
             let not_submitted = if submit { actl_l10n::tr!("，没有按回车", ", Enter not pressed") } else { "" };
@@ -401,7 +485,9 @@ impl Daemon {
             })?;
         }
         let delivery = if old != text || submit { Delivery::Sent } else { Delivery::NotSent };
-        Ok((replaced(text, submit, ""), delivery))
+        outcome.delivery = Some(delivery);
+        outcome.field_verified = Some(true);
+        Ok(replaced(text, submit, "", Some(&what)))
     }
 
     /// Selects the focused field's whole text: Ctrl+A, through the scrcpy session or `input keycombination`. A phone
@@ -432,17 +518,30 @@ impl Daemon {
     }
 }
 
+/// What typing that went through says. `into`: [`Focus::phrase_into`] or empty; never holds the text typed
+fn typed(n: usize, into: &str, note: &str, submit: bool) -> String {
+    actl_l10n::trf!(
+        "已输入 {n} 个字符{into}{note}{}",
+        "Typed {n} characters{into}{note}{}",
+        if submit { actl_l10n::tr!(",并按了回车", " and pressed Enter") } else { "" }
+    )
+}
+
 /// What a replacement that went through says ([`Daemon::replace_text`])
-pub(in crate::tools) fn replaced(text: &str, submit: bool, note: &str) -> String {
+/// `what`: the field in words ([`Focus::describe`]); `None` says just "the field"
+pub(in crate::tools) fn replaced(text: &str, submit: bool, note: &str, what: Option<&str>) -> String {
     let n = text.chars().count();
+    let what = what.unwrap_or(actl_l10n::tr!("输入框", "the field"));
     match (n, submit) {
-        (0, true) => actl_l10n::trf!("已清空输入框{note}，并按了回车", "Emptied the field{note} and pressed Enter"),
-        (0, false) => actl_l10n::trf!("已清空输入框{note}", "Emptied the field{note}"),
+        (0, true) => actl_l10n::trf!("已清空{what}{note}，并按了回车", "Emptied {what}{note} and pressed Enter"),
+        (0, false) => actl_l10n::trf!("已清空{what}{note}", "Emptied {what}{note}"),
         (_, true) => actl_l10n::trf!(
-            "已替换为 {n} 个字符{note}，并按了回车",
-            "Replaced the field with {n} characters{note} and pressed Enter"
+            "已把{what}替换为 {n} 个字符{note}，并按了回车",
+            "Replaced {what} with {n} characters{note} and pressed Enter"
         ),
-        (_, false) => actl_l10n::trf!("已替换为 {n} 个字符{note}", "Replaced the field with {n} characters{note}"),
+        (_, false) => {
+            actl_l10n::trf!("已把{what}替换为 {n} 个字符{note}", "Replaced {what} with {n} characters{note}")
+        }
     }
 }
 
@@ -538,6 +637,112 @@ fn repairable_suffix<'a>(text: &'a str, observed: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn field(kind: &str, label: &str, id: &str) -> Focus {
+        Focus { id: id.into(), kind: kind.into(), value: "hunter2".into(), label: label.into(), origin: (0, 0) }
+    }
+
+    /// `field` names a field by part of its label or id, or by its kind; `password` and `secure` name any password
+    /// field; case doesn't matter
+    #[test]
+    fn a_field_is_named_by_label_id_or_kind() {
+        let email = field("TextField", "Email address", "com.app:id/login_email");
+        assert!(email.is_named("email"));
+        assert!(email.is_named("ADDRESS"));
+        assert!(email.is_named("login_email"));
+        assert!(email.is_named("textfield"));
+        assert!(email.is_named(" Email "));
+        assert!(!email.is_named("password"), "a plain field isn't a password field");
+        assert!(!email.is_named("secure"));
+        assert!(!email.is_named("Text"), "the kind has to be the whole word");
+        assert!(!email.is_named(""));
+        let pw = field(SECURE, "", "com.app:id/pw");
+        assert!(pw.is_named("password"));
+        assert!(pw.is_named("Secure"));
+        assert!(pw.is_named("id/pw"));
+        assert!(!pw.is_named("pw"), "under the minimum length");
+        assert!(pw.is_named("SecureTextField"));
+        assert!(!pw.is_named("email"));
+        // a label that merely says "password" on a plain field is matched as a label, like any other part
+        // password and secure are reserved for password fields: a plain field is never named by them
+        assert!(!field("TextField", "Password hint", "").is_named("password"));
+        assert!(!field("TextField", "", "com.app:id/show_password").is_named("password"));
+        assert!(!field("TextField", "Secure code", "").is_named("secure"));
+        // a password field can still be named by its label, id or kind
+        let labelled = field(SECURE, "Password", "com.app:id/pin");
+        assert!(labelled.is_named("pin") && labelled.is_named("id/pin") && labelled.is_named("PASSWORD"));
+        assert!(!field("TextField", "ab", "").is_named("ab"), "too short to name anything");
+    }
+
+    /// Without `field` nothing is checked; with it the focused field has to match, and a field that can't be read
+    /// isn't typed into blind
+    #[test]
+    fn the_focused_field_is_checked_before_typing() {
+        actl_l10n::with_lang(actl_l10n::Lang::En, || {
+            let email = field("TextField", "Email", "com.app:id/email");
+            assert!(check_field(None, Some(&email)).is_ok());
+            assert!(check_field(None, None).is_ok());
+            assert!(check_field(Some(""), None).is_ok(), "an empty field is no field");
+            assert!(check_field(Some("  "), Some(&email)).is_ok());
+            assert!(check_field(Some("email"), Some(&email)).is_ok());
+            let e = check_field(Some("password"), Some(&email)).unwrap_err();
+            assert_eq!(
+                e,
+                "The focused field is “Email” (TextField), not “password”; nothing typed. Tap the field you mean first (android_tap_element), then type"
+            );
+            let pw = field(SECURE, "Password", "");
+            let e = check_field(Some("email"), Some(&pw)).unwrap_err();
+            assert!(e.starts_with("The focused field is the password field “Password”, not “email”"), "{e}");
+            assert!(!e.contains("hunter2"), "{e}");
+            let e = check_field(Some("em"), Some(&email)).unwrap_err();
+            assert!(e.contains("at least 3 characters"), "{e}");
+            let e = check_field(Some("password"), Some(&field("TextField", "Password hint", ""))).unwrap_err();
+            assert!(e.contains("not “password”"), "{e}");
+            let e = check_field(Some("email"), None).unwrap_err();
+            assert!(e.contains("nothing typed") && e.contains("“email”"), "{e}");
+        });
+    }
+
+    /// The result says where the text went, from the label, else the id's last part, else the kind; a password
+    /// field is named but its value never appears
+    #[test]
+    fn the_result_names_the_field_and_never_echoes_a_secret() {
+        actl_l10n::with_lang(actl_l10n::Lang::En, || {
+            let into = |f: &Focus| typed(20, &f.phrase_into(), "", false);
+            assert_eq!(
+                into(&field(SECURE, "Password", "a:id/pw")),
+                "Typed 20 characters into the password field “Password”"
+            );
+            assert_eq!(
+                into(&field("TextField", "Email", "a:id/email")),
+                "Typed 20 characters into “Email” (TextField)"
+            );
+            assert_eq!(
+                into(&field("TextField", "", "com.app:id/login_email")),
+                "Typed 20 characters into “login_email” (TextField)"
+            );
+            assert_eq!(into(&field("SearchField", "", "")), "Typed 20 characters into SearchField");
+            assert_eq!(into(&field(SECURE, "", "")), "Typed 20 characters into the password field");
+            // no field read: today's wording
+            assert_eq!(typed(4, "", "", true), "Typed 4 characters and pressed Enter");
+            let note = " (field contents could not be verified; inspect the screen)";
+            let msg = typed(8, &field(SECURE, "Password", "").phrase_into(), note, false);
+            assert_eq!(
+                msg,
+                "Typed 8 characters into the password field “Password” (field contents could not be verified; inspect the screen)"
+            );
+            assert!(!msg.contains("hunter2"));
+            let what = field("TextField", "Email", "").describe();
+            assert_eq!(replaced("abc", false, "", Some(&what)), "Replaced “Email” (TextField) with 3 characters");
+            assert_eq!(replaced("", true, "", Some(&what)), "Emptied “Email” (TextField) and pressed Enter");
+            assert_eq!(replaced("abc", true, "", None), "Replaced the field with 3 characters and pressed Enter");
+            let target = field("TextField", "Email", "a:id/email").target();
+            assert_eq!(
+                (target.kind.as_str(), target.label.as_str(), target.id.as_str()),
+                ("TextField", "Email", "a:id/email")
+            );
+        });
+    }
 
     /// ASCII with line breaks is typed; one character outside it and the whole text is pasted
     #[test]

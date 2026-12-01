@@ -358,11 +358,13 @@ fn alert_check_after_actions_but_not_buttons_or_reads() {
 #[test]
 fn toolkit_tools_plus_wait_for_batch_and_devices() {
     let names: Vec<_> = tools().iter().map(|t| t.name.to_string()).collect();
-    assert_eq!(names.len(), 18);
+    assert_eq!(names.len(), 19);
     // the developer tools only with ANDROID_CONTROL_DEV_TOOLS
-    let dev: Vec<_> = tools_with(true).iter().skip(18).map(|t| t.name.to_string()).collect();
+    let dev: Vec<_> = tools_with(true).iter().skip(19).map(|t| t.name.to_string()).collect();
     assert_eq!(dev, DEV_TOOLS);
-    assert_eq!(tools_with(false).len(), 18);
+    assert_eq!(tools_with(false).len(), 19);
+    assert!(names.contains(&"android_wait_for_device".to_owned()));
+    assert!(tools_with(true).len() == 19 + DEV_TOOLS.len() && DEV_TOOLS.len() == 9);
     for n in [
         "android_status",
         "android_screenshot",
@@ -417,7 +419,13 @@ fn annotations_and_param_docs() {
 fn defaults_match_toolkit() {
     assert_eq!(
         to_request("android_list_elements", &Map::new()).unwrap(),
-        Request::ListElements { filter: String::new(), limit: 150, max_age_ms: 0, keep_locked: false }
+        Request::ListElements {
+            filter: String::new(),
+            limit: 150,
+            max_age_ms: 0,
+            keep_locked: false,
+            full_text: false
+        }
     );
     assert_eq!(
         to_request("android_swipe", &args(json!({"from_x": 1, "from_y": 2, "to_x": 3, "to_y": 4}))).unwrap(),
@@ -587,8 +595,8 @@ fn reuse_elements_only_affects_tap_element_steps() {
 #[test]
 fn missed_tap_is_read_from_outcome() {
     let missed = protocol::Outcome { tapped_nothing: true, ..Default::default() };
-    assert!(tap_missed(Some(missed)));
-    assert!(!tap_missed(Some(protocol::Outcome::default())));
+    assert!(tap_missed(Some(&missed)));
+    assert!(!tap_missed(Some(&protocol::Outcome::default())));
     assert!(!tap_missed(None));
 }
 
@@ -660,7 +668,13 @@ fn wrong_typed_parameters_are_errors_not_defaults() {
     );
     assert_eq!(
         to_request("android_list_elements", &args(json!({"limit": null}))).unwrap(),
-        Request::ListElements { filter: String::new(), limit: 150, max_age_ms: 0, keep_locked: false }
+        Request::ListElements {
+            filter: String::new(),
+            limit: 150,
+            max_age_ms: 0,
+            keep_locked: false,
+            full_text: false
+        }
     );
 }
 
@@ -703,4 +717,468 @@ fn errors_become_tool_errors_with_text() {
     assert_eq!(sc["point_width"], 430.0);
     assert_eq!(sc["coordinate_scale"], 1.0);
     assert!(to_request("android_nope", &Map::new()).is_err());
+}
+
+/// A fake daemon on `socket`: answers the snapshot with one naming phone-A, and each reply in turn to the request that
+/// follows. Returns the requests it got besides the snapshots
+async fn fake_daemon(socket: &std::path::Path, replies: Vec<Response>) -> Vec<Value> {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let listener = tokio::net::UnixListener::bind(socket).unwrap();
+    let mut seen = Vec::new();
+    for reply in replies {
+        loop {
+            let (mut peer, _) = listener.accept().await.unwrap();
+            let mut line = String::new();
+            BufReader::new(&mut peer).read_line(&mut line).await.unwrap();
+            let request: Value = serde_json::from_str(&line).unwrap();
+            if request["op"] == "daemon" {
+                let snapshot = Response::text(r#"{"device":{"serial":"phone-A"}}"#);
+                peer.write_all(format!("{}\n", json!(snapshot)).as_bytes()).await.unwrap();
+                continue;
+            }
+            seen.push(request);
+            peer.write_all(format!("{}\n", json!(reply)).as_bytes()).await.unwrap();
+            break;
+        }
+    }
+    seen
+}
+
+fn text_of(result: &CallToolResult) -> String {
+    match &result.content[0] {
+        ContentBlock::Text(t) => t.text.clone(),
+        other => panic!("not text: {other:?}"),
+    }
+}
+
+async fn call_on(server: &McpServer, name: &str, args: Value) -> CallToolResult {
+    let req = CallToolRequestParams::new(name.to_owned()).with_arguments(args.as_object().unwrap().clone());
+    let CallToolResponse::Complete(result) = server.call_tool_inner(req).await.unwrap() else { panic!() };
+    result
+}
+
+fn geometry() -> protocol::ImageGeometry {
+    protocol::ImageGeometry {
+        width: 430,
+        height: 932,
+        point_width: 430.0,
+        point_height: 932.0,
+        region: protocol::ImageRegion { x: 0.0, y: 0.0, width: 430.0, height: 932.0 },
+        coordinate_scale: 1.0,
+    }
+}
+
+/// A client that shows structuredContent instead of the text blocks still gets the batch's per-step lines and the
+/// notes of each step
+#[tokio::test]
+async fn a_batch_with_a_screenshot_carries_its_text_in_the_structured_content() {
+    let socket = PathBuf::from(format!("/tmp/actl-batch-message-{}.sock", std::process::id()));
+    let server = McpServer { socket: socket.clone(), task: false, lease: None };
+    let note = "Typed 8 characters into “Email” (TextField) (field contents could not be verified; inspect the screen)";
+    let replies = vec![
+        Response::text("Tapped"),
+        Response::text(note),
+        Response::text("Settled"),
+        Response::Image { jpeg_base64: "AAAA".into(), caption: "430x932".into(), geometry: Some(geometry()) },
+    ];
+    let steps = json!([
+        {"tool": "android_tap", "x": 1, "y": 2},
+        {"tool": "android_type_text", "text": "x", "field": "email"}
+    ]);
+    let (seen, result) = tokio::time::timeout(Duration::from_secs(4), async {
+        tokio::join!(
+            fake_daemon(&socket, replies),
+            call_on(&server, "android_batch", json!({"steps": steps, "then": "screenshot"}))
+        )
+    })
+    .await
+    .unwrap();
+    std::fs::remove_file(socket).unwrap();
+    let ops: Vec<_> = seen.iter().map(|r| r["op"].as_str().unwrap().to_owned()).collect();
+    assert_eq!(ops, ["tap", "type_text_into", "settle", "screenshot"]);
+    assert_eq!(seen[1]["field"], "email", "the step's field reaches the daemon");
+    let data = result.structured_content.clone().unwrap();
+    assert!(data["screenshot"].is_object(), "{data}");
+    let message = data["message"].as_str().unwrap();
+    assert_eq!(message, text_of(&result));
+    assert!(message.contains("1. android_tap → Tapped"), "{message}");
+    assert!(message.contains(&format!("2. android_type_text → {note}")), "{message}");
+}
+
+/// An action's structured content names the field the text went into, and carries the notes; with then=elements the
+/// element listing stays out of `message`
+#[tokio::test]
+async fn typing_reports_its_target_and_message_without_the_element_listing() {
+    let socket = PathBuf::from(format!("/tmp/actl-type-target-{}.sock", std::process::id()));
+    let server = McpServer { socket: socket.clone(), task: false, lease: None };
+    let target =
+        protocol::FieldTarget { kind: "TextField".into(), label: "Email".into(), id: "com.app:id/email".into() };
+    let outcome =
+        protocol::Outcome { field_verified: Some(false), target: Some(Box::new(target)), ..Default::default() };
+    let listing = protocol::Data::Elements {
+        elements: vec![],
+        matched_count: Some(1),
+        truncated: None,
+        incomplete: None,
+        incomplete_reason: None,
+    };
+    let replies = vec![
+        Response::text_with("Typed 8 characters into “Email” (TextField)", outcome),
+        Response::text("Settled"),
+        Response::text_data("TextField \"Email\" @(1,2) 3x4", Default::default(), Some(listing)),
+    ];
+    let args = json!({"text": "x", "field": "Email", "then": "elements"});
+    let (seen, result) = tokio::time::timeout(Duration::from_secs(4), async {
+        tokio::join!(fake_daemon(&socket, replies), call_on(&server, "android_type_text", args))
+    })
+    .await
+    .unwrap();
+    std::fs::remove_file(socket).unwrap();
+    assert_eq!(seen[0]["op"], "type_text_into");
+    assert_eq!(seen[0]["field"], "Email");
+    let data = result.structured_content.clone().unwrap();
+    assert_eq!(data["readback"]["field"], "unverified");
+    assert_eq!(data["readback"]["target"], json!({"kind": "TextField", "label": "Email", "id": "com.app:id/email"}));
+    let message = data["message"].as_str().unwrap();
+    assert!(message.starts_with("Typed 8 characters into “Email” (TextField)"), "{message}");
+    assert!(message.contains("Settled"), "{message}");
+    assert!(!message.contains("@(1,2)"), "the listing is in elements, not in message: {message}");
+    assert!(text_of(&result).contains("@(1,2)"), "the text block keeps the listing");
+}
+
+#[test]
+fn every_result_with_structured_content_carries_its_message() {
+    let listed = Response::text_data(
+        "TextField \"x\" @(1,2) 3x4",
+        Default::default(),
+        Some(protocol::Data::Elements {
+            elements: vec![],
+            matched_count: None,
+            truncated: None,
+            incomplete: None,
+            incomplete_reason: None,
+        }),
+    );
+    assert_eq!(to_result(listed).structured_content.unwrap()["message"], "TextField \"x\" @(1,2) 3x4");
+    let shot =
+        to_result(Response::Image { jpeg_base64: "A".into(), caption: "430x932".into(), geometry: Some(geometry()) });
+    assert_eq!(shot.structured_content.unwrap()["message"], "430x932");
+    let failed = input_error("nope", "android_tap", Delivery::NotSent, Some(FailureStage::Preflight));
+    assert_eq!(failed.structured_content.unwrap()["message"], "nope");
+    // no structured content today, none added
+    assert!(to_result(Response::text("Tapped")).structured_content.is_none());
+    let schema = elements_output_schema();
+    assert!(schema["properties"]["message"].is_object());
+    assert!(schema["properties"]["readback"]["properties"]["target"].is_object());
+}
+
+/// `field` reaches the request on both paths and in batch steps, an empty one is no field, and a misspelt name is
+/// refused before anything is sent
+#[test]
+fn field_reaches_the_request_and_a_misspelt_one_is_refused() {
+    let typed = |v: Value| to_request("android_type_text", &args(v)).unwrap();
+    assert_eq!(
+        typed(json!({"text": "x", "field": "password"})),
+        Request::TypeTextInto { text: "x".into(), submit: false, field: "password".into() }
+    );
+    assert_eq!(
+        typed(json!({"text": "x", "field": "Email", "replace": true, "submit": true})),
+        Request::ReplaceTextIn { text: "x".into(), submit: true, field: "Email".into() }
+    );
+    assert_eq!(typed(json!({"text": "x", "field": ""})), Request::TypeText { text: "x".into(), submit: false });
+    assert!(to_request("android_type_text", &args(json!({"text": "x", "field": 3}))).is_err());
+    let short = to_request("android_type_text", &args(json!({"text": "x", "field": "pw"}))).unwrap_err();
+    assert!(short.contains('3'), "{short}");
+    assert!(batch_steps(&args(json!({"steps": [{"tool": "android_type_text", "text": "x", "field": "pw"}]}))).is_err());
+    assert!(check_args("android_type_text", &args(json!({"text": "x", "field": "a"})), &[], true).is_ok());
+    let e = check_args("android_type_text", &args(json!({"text": "x", "feild": "a"})), &[], true).unwrap_err();
+    assert!(e.contains("feild") && e.contains("field"), "{e}");
+    let step = |extra: Value| {
+        let mut s = json!({"tool": "android_type_text", "text": "x"});
+        s.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        batch_steps(&args(json!({"steps": [s]})))
+    };
+    let ok = step(json!({"field": "password"})).unwrap();
+    assert!(matches!(&ok[0], Step::Request { req: Request::TypeTextInto { field, .. }, .. } if field == "password"));
+    assert!(step(json!({"feild": "password"})).is_err());
+}
+
+/// `full_text` is passed on, off by default, and a misspelling is refused
+#[test]
+fn full_text_reaches_the_request() {
+    let list = |v: Value| to_request("android_list_elements", &args(v)).unwrap();
+    assert!(matches!(list(json!({})), Request::ListElements { full_text: false, .. }));
+    assert!(matches!(list(json!({"full_text": true})), Request::ListElements { full_text: true, .. }));
+    assert!(to_request("android_list_elements", &args(json!({"full_text": "maybe"}))).is_err());
+    assert!(check_args("android_list_elements", &args(json!({"fulltext": true})), &[], true).is_err());
+    let tool = tools().into_iter().find(|t| t.name == "android_list_elements").unwrap();
+    assert!(tool.input_schema["properties"]["full_text"].is_object());
+}
+
+/// An unplugged phone is said so, in terms of the cable and the device list
+#[test]
+fn a_missing_device_message_says_nothing_was_sent() {
+    actl_l10n::with_lang(actl_l10n::Lang::En, || {
+        for state in [Some("absent"), Some("needs_selection"), Some("ready"), None] {
+            let m = no_device_message(state);
+            assert!(m.contains("nothing was sent") && m.contains("android_list_devices"), "{m}");
+            assert!(!m.contains("Cannot identify"), "{m}");
+        }
+        assert!(no_device_message(Some("absent")).contains("cable"));
+        assert!(no_device_message(Some("needs_selection")).contains("android_select_device"));
+    });
+}
+
+/// A daemon from before the `field` check answers the new operation with a parse error: that becomes a clear
+/// message, with nothing typed
+#[tokio::test]
+async fn an_older_daemon_refusing_guarded_typing_is_explained() {
+    let socket = PathBuf::from(format!("/tmp/actl-older-daemon-{}.sock", std::process::id()));
+    let server = McpServer { socket: socket.clone(), task: false, lease: None };
+    let reply = Response::error("malformed request: unknown variant `type_text_into`, expected one of `status`, `tap`");
+    let (seen, result) = tokio::time::timeout(Duration::from_secs(4), async {
+        tokio::join!(
+            fake_daemon(&socket, vec![reply]),
+            call_on(&server, "android_type_text", json!({"text": "secret", "field": "password"}))
+        )
+    })
+    .await
+    .unwrap();
+    std::fs::remove_file(socket).unwrap();
+    assert_eq!(seen[0]["op"], "type_text_into");
+    assert_eq!(result.is_error, Some(true));
+    let data = result.structured_content.clone().unwrap();
+    assert_eq!(data["delivery"], "not_sent");
+    assert_eq!(data["stage"], "preflight");
+    let text = text_of(&result);
+    assert!(text.contains(&older_daemon_message()), "{text}");
+    assert!(!text.contains("malformed"), "{text}");
+    actl_l10n::with_lang(actl_l10n::Lang::En, || {
+        let m = older_daemon_message();
+        assert!(m.contains("older than this binary") && m.contains("nothing was typed"), "{m}");
+        assert!(m.contains("android-control service restart"), "{m}");
+    });
+}
+
+/// A step refused before typing stops the batch at that step; the steps after it are never sent
+#[tokio::test]
+async fn a_field_mismatch_stops_the_batch_at_that_step() {
+    let socket = PathBuf::from(format!("/tmp/actl-batch-stop-{}.sock", std::process::id()));
+    let server = McpServer { socket: socket.clone(), task: false, lease: None };
+    let refused = Response::error("The focused field is “Email” (TextField), not “password”; nothing typed")
+        .with_failure(Delivery::NotSent, FailureStage::Preflight);
+    let replies = vec![Response::text("Tapped"), refused, Response::text("Settled")];
+    let steps = json!([
+        {"tool": "android_tap", "x": 1, "y": 2},
+        {"tool": "android_type_text", "text": "secret", "field": "password"},
+        {"tool": "android_press_button", "button": "enter"}
+    ]);
+    // the third reply is for the alert check the batch makes after an error; no press_button may be sent
+    let (seen, result) = tokio::time::timeout(Duration::from_secs(4), async {
+        tokio::join!(fake_daemon(&socket, replies), call_on(&server, "android_batch", json!({"steps": steps})))
+    })
+    .await
+    .unwrap();
+    std::fs::remove_file(socket).unwrap();
+    let ops: Vec<_> = seen.iter().map(|r| r["op"].as_str().unwrap().to_owned()).collect();
+    assert_eq!(ops, ["tap", "type_text_into", "alert_check"], "no step after the refused one is sent");
+    assert_eq!(result.is_error, Some(true));
+    let text = text_of(&result);
+    assert!(text.contains("2. android_type_text"), "{text}");
+    assert!(text.contains("nothing typed"), "{text}");
+    assert!(!text.contains("press_button"), "{text}");
+}
+
+/// A `field` of only spaces is refused, not taken as "no field": the caller asked for a check
+#[test]
+fn a_blank_field_is_refused_not_ignored() {
+    assert!(to_request("android_type_text", &args(json!({"text": "a", "field": "   "}))).is_err());
+    assert!(to_request("android_type_text", &args(json!({"text": "a", "field": ""}))).is_ok());
+}
+
+#[test]
+fn dev_tools_are_listed_only_when_switched_on() {
+    let off: Vec<_> = tools_with(false).iter().map(|t| t.name.to_string()).collect();
+    for n in ["android_record_start", "android_record_stop", "android_set_permission"] {
+        assert!(DEV_TOOLS.contains(&n) && !off.contains(&n.to_owned()), "{n}");
+        assert!(tools_with(true).iter().any(|t| t.name == n), "{n}");
+        assert!(!BATCH_TOOLS.contains(&n), "{n} is not a batch step");
+    }
+    assert!(BATCH_TOOLS.contains(&"android_wait_for_device"));
+}
+
+#[test]
+fn wait_for_device_takes_one_to_six_hundred_seconds() {
+    let req = |v: Value| to_request("android_wait_for_device", &args(v));
+    assert_eq!(req(json!({})).unwrap(), Request::WaitForDevice { timeout_ms: 60_000 });
+    assert_eq!(req(json!({"timeout": 1})).unwrap(), Request::WaitForDevice { timeout_ms: 1000 });
+    assert_eq!(req(json!({"timeout": 600})).unwrap(), Request::WaitForDevice { timeout_ms: 600_000 });
+    for bad in [json!({"timeout": 0}), json!({"timeout": 601}), json!({"timeout": -3}), json!({"timeout": "soon"})] {
+        assert!(req(bad.clone()).is_err(), "{bad}");
+    }
+    assert!(
+        check_args("android_wait_for_device", &args(json!({"timeout": 5, "then": "screenshot"})), &[], true).is_err()
+    );
+    // it may be a batch step, and its bounds are checked before any step runs
+    assert!(batch_steps(&args(json!({"steps": [{"tool": "android_wait_for_device", "timeout": 20}]}))).is_ok());
+    assert!(batch_steps(&args(json!({"steps": [{"tool": "android_tap", "x": 1, "y": 1}, {"tool": "android_wait_for_device", "timeout": 9999}]}))).is_err());
+}
+
+#[test]
+fn record_start_bounds_and_size_pattern() {
+    let req = |v: Value| to_request("android_record_start", &args(v));
+    assert_eq!(req(json!({})).unwrap(), Request::RecordStart { max_seconds: 180, bit_rate_mbps: 8, size: None });
+    assert_eq!(
+        req(json!({"max_seconds": 5, "bit_rate_mbps": 20, "size": "720x1280"})).unwrap(),
+        Request::RecordStart { max_seconds: 5, bit_rate_mbps: 20, size: Some("720x1280".into()) }
+    );
+    assert!(req(json!({"max_seconds": 1800, "bit_rate_mbps": 1})).is_ok());
+    for bad in [
+        json!({"max_seconds": 4}),
+        json!({"max_seconds": 1801}),
+        json!({"max_seconds": 10.5}),
+        json!({"max_seconds": -1}),
+        json!({"bit_rate_mbps": 0}),
+        json!({"bit_rate_mbps": 21}),
+        json!({"size": "720x1280; reboot"}),
+        json!({"size": "$(id)x100"}),
+        json!({"size": "720"}),
+        json!({"size": "0x0"}),
+        json!({"size": "720x1280x2"}),
+        json!({"size": "+720x1280"}),
+        json!({"size": "720x1280\nreboot"}),
+        json!({"size": "99999x100"}),
+    ] {
+        assert!(req(bad.clone()).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn record_stop_path_must_be_an_absolute_directory() {
+    let req = |v: Value| to_request("android_record_stop", &args(v));
+    assert_eq!(req(json!({})).unwrap(), Request::RecordStop { path: None });
+    assert_eq!(req(json!({"path": "/tmp/rec"})).unwrap(), Request::RecordStop { path: Some("/tmp/rec".into()) });
+    for bad in ["rec", "~/rec", "/tmp/../etc", "/tmp/a\nb", "/tmp/a\0b"] {
+        assert!(req(json!({"path": bad})).is_err(), "{bad:?}");
+    }
+    // text with shell syntax is only ever a directory name on this machine, never part of a command
+    assert!(req(json!({"path": "/tmp/x; rm -rf /"})).is_ok());
+}
+
+#[test]
+fn set_permission_pattern_and_injection() {
+    let req = |v: Value| to_request("android_set_permission", &args(v));
+    let ok = req(json!({"app": "Settings", "permission": "POST_NOTIFICATIONS", "state": "grant"})).unwrap();
+    assert_eq!(
+        ok,
+        Request::SetPermission {
+            app: "Settings".into(),
+            permission: "POST_NOTIFICATIONS".into(),
+            state: protocol::PermissionState::Grant
+        }
+    );
+    assert!(req(json!({"app": "x", "permission": "android.permission.CAMERA", "state": "revoke"})).is_ok());
+    assert_eq!(protocol::normalize_permission("POST_NOTIFICATIONS").unwrap(), "android.permission.POST_NOTIFICATIONS");
+    assert_eq!(protocol::normalize_permission("com.example.PERM").unwrap(), "com.example.PERM");
+    for bad in [
+        "x; rm -rf /",
+        "a b",
+        "$(reboot)",
+        "`id`",
+        "a|b",
+        "a&b",
+        "a'b",
+        "a\"b",
+        "",
+        " ",
+        ".",
+        "a..b",
+        "é",
+        "a\nb",
+        "-x",
+    ] {
+        let r = req(json!({"app": "x", "permission": bad, "state": "grant"}));
+        // "-x" is letters and a dash: refused as well
+        assert!(r.is_err(), "{bad:?}");
+    }
+    assert!(req(json!({"app": "x", "permission": "CAMERA", "state": "allow"})).is_err());
+    assert!(req(json!({"app": "x", "permission": "CAMERA"})).is_err());
+    // the app is only ever a name to resolve (the daemon takes a package or a listed name), whatever it holds
+    assert!(req(json!({"app": "x; rm -rf /", "permission": "CAMERA", "state": "grant"})).is_ok());
+}
+
+/// The new requests reach the daemon with the fields the tools were given
+#[tokio::test]
+async fn new_tools_send_their_requests_to_the_daemon() {
+    let socket = PathBuf::from(format!("/tmp/actl-new-tools-{}.sock", std::process::id()));
+    let server = McpServer { socket: socket.clone(), task: false, lease: None };
+    let replies = vec![
+        Response::text("The phone is ready"),
+        Response::text("Granted"),
+        Response::text("Recording started"),
+        Response::text("Stopped"),
+    ];
+    let (seen, results) = tokio::time::timeout(Duration::from_secs(6), async {
+        tokio::join!(fake_daemon(&socket, replies), async {
+            let mut out = Vec::new();
+            out.push(call_on(&server, "android_wait_for_device", json!({"timeout": 5})).await);
+            // the developer tools' requests as the tools build them (the switch is the environment's, not touched here)
+            for (name, a) in [
+                ("android_set_permission", json!({"app": "Notes", "permission": "CAMERA", "state": "revoke"})),
+                ("android_record_start", json!({"max_seconds": 60, "size": "720x1280"})),
+                ("android_record_stop", json!({"path": "/tmp/recs"})),
+            ] {
+                let req = to_request(name, &args(a)).unwrap();
+                out.push(to_result(server.call(&req).await));
+            }
+            out
+        })
+    })
+    .await
+    .unwrap();
+    std::fs::remove_file(socket).unwrap();
+    assert_eq!(
+        seen[0],
+        json!({"op": "wait_for_device", "timeout_ms": 5000, "cancel_on_close": true, "lang": seen[0]["lang"]})
+    );
+    assert_eq!(seen[1]["op"], "set_permission");
+    assert_eq!(
+        (seen[1]["app"].as_str(), seen[1]["permission"].as_str(), seen[1]["state"].as_str()),
+        (Some("Notes"), Some("CAMERA"), Some("revoke"))
+    );
+    assert_eq!(seen[2]["op"], "record_start");
+    assert_eq!(
+        (seen[2]["max_seconds"].as_u64(), seen[2]["bit_rate_mbps"].as_u64(), seen[2]["size"].as_str()),
+        (Some(60), Some(8), Some("720x1280"))
+    );
+    assert_eq!((seen[3]["op"].as_str(), seen[3]["path"].as_str()), (Some("record_stop"), Some("/tmp/recs")));
+    assert!(results.iter().all(|r| r.is_error != Some(true)), "{results:?}");
+}
+
+/// Without the switch the three developer tools are refused, and nothing is sent
+#[tokio::test]
+async fn dev_tools_refuse_without_the_switch() {
+    if dev_tools_enabled() {
+        return;
+    }
+    let server = McpServer { socket: PathBuf::from("/tmp/actl-no-such.sock"), task: false, lease: None };
+    for (name, a) in [
+        ("android_record_start", json!({})),
+        ("android_record_stop", json!({})),
+        ("android_set_permission", json!({"app": "x", "permission": "CAMERA", "state": "grant"})),
+    ] {
+        let r = call_on(&server, name, a).await;
+        assert_eq!(r.is_error, Some(true), "{name}");
+        assert!(text_of(&r).contains("ANDROID_CONTROL_DEV_TOOLS=1"), "{name}");
+    }
+}
+
+#[test]
+fn an_older_daemon_is_explained_for_the_new_tools() {
+    let wait = Request::WaitForDevice { timeout_ms: 5000 };
+    assert!(refused_as_unknown(&wait, "malformed request: unknown variant `wait_for_device`, expected one of"));
+    assert!(!refused_as_unknown(&wait, "something else"));
+    actl_l10n::with_lang(actl_l10n::Lang::En, || {
+        assert!(older_daemon_message_for(&wait).contains("doesn't know this tool"));
+    });
 }

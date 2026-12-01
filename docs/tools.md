@@ -1,6 +1,6 @@
 # MCP tools
 
-The MCP server (`android-control mcp`) exposes 18 tools (24 with the [developer tools](#developer-tools-opt-in), and
+The MCP server (`android-control mcp`) exposes 19 tools (28 with the [developer tools](#developer-tools-opt-in), and
 one more, `android_confirm`, inside a task). The definitions are in
 [`crates/actl-mcp/src/schema.rs`](../crates/actl-mcp/src/schema.rs). Tool descriptions and result texts are English by
 default and Chinese with `ANDROID_CONTROL_LANG=zh` ([configuration](configuration.md)).
@@ -22,7 +22,7 @@ content description.
 |---|---|---|
 | `android_status` | none | Whether the phone is ready (connected, USB debugging allowed), locked or not and whether it can be auto-unlocked, the foreground package, screen size in points, whether a scrcpy session is available, and the daemon state |
 | `android_screenshot` | `x`, `y`, `width`, `height` (all optional, points, all four together) | Full screen scaled to points, as JPEG. With a region: cropped from the full-resolution capture and enlarged; the text gives the zoom factor, and the structured result has `width`, `height`, `point_width`, `point_height`, `region`, `coordinate_scale` |
-| `android_list_elements` | `filter` (default `""`), `limit` (default 150) | Elements that carry text: type, label, id, value, center point and size. `filter` matches type, label, id or value, case-insensitive. Visibility is judged by position, so something behind a dialog can still be listed. The structured result has `matched_count`, `truncated`, and `incomplete` with `incomplete_reason` when the read stopped early. On a screen that never goes idle there is no tree: the tool says so, use `android_screenshot` |
+| `android_list_elements` | `filter` (default `""`), `limit` (default 150), `full_text` (default false) | Elements that carry text: type, label, id, value, center point and size. `filter` matches type, label, id or value, case-insensitive. Visibility is judged by position, so something behind a dialog can still be listed. Long labels are shortened (the text listing at about 80 characters, the structured labels at 200) and the cut is marked with `…`; a note at the end of the listing says so once. `full_text: true` returns labels whole, up to 4000 characters, in both. The structured result has `matched_count`, `truncated`, and `incomplete` with `incomplete_reason` when the read stopped early. On a screen that never goes idle there is no tree: the tool says so, use `android_screenshot` |
 | `android_wait_for` | `text`, `kind`, `id` (optional), `match` (`auto`/`exact`/`contains`, default `auto`), `state` (`appeared` by default or `disappeared`), `timeout` (seconds, default 5, at most 30) | Returns as soon as a match appears (or, with `disappeared`, as soon as none remains). Text inside input fields does not count. `text` may be `""` when `kind` or `id` is given. Checks every 0.3 s and uses no context meanwhile |
 | `android_list_apps` | `include_system` (default false) | Launchable apps: display name and package name. Without a scrcpy session display names cannot be read and the package name stands in. Results are cached |
 
@@ -35,7 +35,7 @@ content description.
 | `android_scroll_collect` | `scroll` (`down` default, or `up`), `filter`, `until`, `max_scrolls` (default 8, at most 15), `limit` (default and maximum 150), `x` | Collects text rows across overlapping viewports and merges the overlaps. Swipes in the middle of the screen, or at `x` (for a two-pane tablet layout, give an `x` inside the pane to scroll). Stops on a visible text match (`found`), an unchanged screen (`end`), `max_scrolls` or the row `limit`. Only scrolls, never taps |
 | `android_long_press` | `x`, `y`, `seconds` (default 1, at most 10) | Holds one finger still, then lifts: context menus, launcher shortcuts, text selection |
 | `android_swipe` | `from_x`, `from_y`, `to_x`, `to_y`, `seconds` (default 0.3), `hold` (default 0) | Returns after the list has stopped scrolling (up to 2.5 s). To see content further down swipe up (`from_y` larger than `to_y`). `hold` keeps the finger still at the start before moving, to drag things that need a long press first (launcher icons, reorderable rows): about 0.6 to 1 s; under 0.5 s usually picks nothing up. `seconds` plus `hold` is at most 10 |
-| `android_type_text` | `text`, `replace` (default false), `submit` (default false) | Types into the focused field. ASCII goes in as key input; any other text (Chinese, emoji) is pasted through the clipboard, which needs a scrcpy session and fails with a clear message without one. Reads the field back and retypes dropped trailing characters; if it still does not match it reports an error and does not press Enter. `replace` replaces the content of a readable focused field (not a password field), and empty `text` empties it. `submit` presses Enter at the end. Fails if no text field has focus |
+| `android_type_text` | `text`, `replace` (default false), `submit` (default false), `field` (optional) | Types into the focused field. ASCII goes in as key input; any other text (Chinese, emoji) is pasted through the clipboard, which needs a scrcpy session and fails with a clear message without one. Reads the field back and retypes dropped trailing characters; if it still does not match it reports an error and does not press Enter. `replace` replaces the content of a readable focused field (not a password field), and empty `text` empties it. `submit` presses Enter at the end. The result names the field the text went into, such as `Typed 20 characters into the password field “Password”` or `Typed 34 characters into “Email” (TextField)` (the label, else the last part of the resource id, else the kind); the typed text is never repeated for a password field. The structured result has the same field as `readback.target` (`kind`, `label`, `id`). `field` says which field the text is meant for: it is checked before anything is sent, and when the focused field is another one, or none can be read, the call fails with delivery `not_sent` and types nothing. `field` must be at least 3 characters. `password` and `secure` match only a password field (`SecureTextField`), never a plain field, whatever its label or id says. Any other value matches, case-insensitively, a field whose label or resource id contains it, or whose kind equals it; a kind name such as `TextField` matches every plain text field, so it is a weak check. A shorter `field` is refused before anything is sent, as is a daemon older than this check (restart the service). Pass it for passwords and wherever a wrong field would matter, and inside `android_batch`. Fails if no text field has focus |
 | `android_press_button` | `button`: `home`, `back`, `recents`, `lock`, `volume_up`, `volume_down`, `enter` | `home` is not pressed while a system dialog covers the screen (it would have no effect) and waits until the launcher is in front. After `lock`, the next action unlocks first when auto-unlock is configured |
 | `android_launch_app` | `app` (package name such as `com.android.settings`, or display name) | Brings the app to the foreground (a running app returns to where it was; otherwise a cold start). Returns once it is in front, up to about 8 s; says so when a system dialog (such as a permission prompt) blocks it |
 | `android_terminate_app` | `app` | `am force-stop`, like "Force stop" in the app's settings. Unsaved input is lost. No error if it was not running |
@@ -45,18 +45,24 @@ Taps, long presses, swipes and text input report the delivery of the requested i
 `not_sent` (safe to reconsider and retry), `unknown` (look at the phone first, it may have taken effect) or `sent`.
 With `then`, the `readback` object says separately how the read-back went.
 
+A result with `structuredContent` also has a string `message` in it: the same text as the first text block (for
+`android_batch` the numbered line of each step, for an action the result line with its notes, such as "field contents
+could not be verified"). Some MCP clients show the structured content instead of the text blocks, so the text would be
+lost without it. With `then=elements`, `message` leaves out the element listing, which is in `elements`.
+
 ## Several devices
 
 Only one device is controlled at a time; every tool acts on it. With one device connected nothing changes.
 
 | Tool | Parameters | Notes |
 |---|---|---|
+| `android_wait_for_device` | `timeout` (seconds, default 60, 1 to 600) | Returns once the phone is connected and ready, with its serial and model and how long it waited; at once if it is already ready. On timeout it is an error naming the state (not connected, not authorized, offline, preparing, needs a device selected, controlled by another instance) and what to do. Sends no input and never auto-unlocks; other requests are served while it waits. Allowed in `android_batch` |
 | `android_list_devices` | none | Every device adb sees: name, model, Android version, serial; marks the one being controlled, whether it has an auto-unlock passcode and whether it still waits for USB debugging to be allowed |
 | `android_select_device` | `device`: serial, name (a unique part works) or `auto` | Switches and keeps the choice across restarts. `auto` goes back to automatic (the controlled device stays until it disconnects). The daemon then reads the new device's display and prepares a scrcpy session, a few seconds: check `android_status`. Refused while `ANDROID_SERIAL` is set |
 
 ## Developer tools (opt-in)
 
-With `ANDROID_CONTROL_DEV_TOOLS=1` in the MCP server's environment, six more tools are listed. See
+With `ANDROID_CONTROL_DEV_TOOLS=1` in the MCP server's environment, nine more tools are listed. See
 [SECURITY.md](../SECURITY.md#developer-tools) before turning them on.
 
 | Tool | Parameters | Notes |
@@ -67,6 +73,15 @@ With `ANDROID_CONTROL_DEV_TOOLS=1` in the MCP server's environment, six more too
 | `android_uninstall_app` | `app` | Removes an app and its data. A system app is only removed when given by its exact package name. Destructive |
 | `android_web_targets` | none | Debuggable web pages: Chrome tabs and WebViews in apps that enable WebView debugging (debug builds, or apps that call `setWebContentsDebuggingEnabled`). One line each: id, package name, title, URL. Read-only |
 | `android_web_eval` | `expression`, `target`, `timeout` (default 10 s, at most 60) | Runs JavaScript in a page and returns the result as JSON; a promise is awaited. `target` is an id from `android_web_targets` or text in its URL or title; it may be left out with one page. Results over 50,000 characters are cut. Destructive: a script can change the page and send requests |
+| `android_record_start` | `max_seconds` (default 180, 5 to 1800), `bit_rate_mbps` (default 8, 1 to 20), `size` (`WIDTHxHEIGHT`, default the phone's own) | Starts recording the screen on the phone. The recorder runs on the phone and keeps going if the cable is unplugged. It writes one file per 180 s until `max_seconds` or `android_record_stop`. An error if one is already running, or if the files of an earlier recording are still on the phone |
+| `android_record_stop` | `path` (absolute directory on the daemon's machine; default `<data dir>/recordings/<UTC time>/`) | Ends the recording, copies every segment to the directory and cleans up the phone. Works after a reconnect or a daemon restart. If nothing is recording it says so, and still copies files left on the phone. Existing files are never overwritten; files are mode 0600. The result lists the files, sizes, segment count and rough duration. Segments are separate MP4 files: they are not joined and no ffmpeg is used |
+| `android_set_permission` | `app` (package or display name), `permission` (full name or a bare name such as `POST_NOTIFICATIONS`), `state` (`grant` or `revoke`) | `pm grant` or `pm revoke` of a runtime permission, for test builds. `permission` may hold only letters, digits, `_` and `.`. If the phone refuses (not a changeable permission, not declared by the app) the result gives the reason and the phone's own words. Revoking a permission makes Android kill the app's process. App operations (appops) are not supported |
+
+A recording is large: about 60 MB per minute at the default 8 Mbps, and up to roughly 4.5 GB at 20 Mbps for the full 30 minutes. It is written to the phone's `/data/local/tmp` first and then copied to the daemon's machine. Free space is not checked on either side. If the copy fails, the recording stays on the phone and another `android_record_stop` tries again.
+
+Recording captures everything on screen, including notifications from other apps. Nothing is captured while the screen
+is off, and the segment may end then. DRM and secure windows are black. The files stay on the machine that runs the
+daemon, unencrypted.
 
 How `android_app_logs` records:
 
@@ -94,7 +109,7 @@ When auto-unlock is configured for the controlled device, a locked phone is unlo
 unlock it.
 
 MCP annotations: `android_status`, `android_screenshot`, `android_list_elements`, `android_list_apps`,
-`android_wait_for` and `android_list_devices` are `readOnlyHint: true`, and so are `android_app_logs`,
+`android_wait_for`, `android_wait_for_device` and `android_list_devices` are `readOnlyHint: true`, and so are `android_app_logs`,
 `android_crash_reports` and `android_web_targets` when listed. "Read-only" means they do not change the screen; with
 auto-unlock on, three of them still unlock the phone first. `android_tap`, `android_tap_element`, `android_long_press`,
 `android_terminate_app` and `android_batch` carry `destructiveHint: true`, since what they hit can delete or send
@@ -122,13 +137,15 @@ on it.
 
 `steps` is a list of up to 20 objects `{"tool": <name>, ...parameters}`. Allowed tools: `android_tap`,
 `android_tap_element`, `android_long_press`, `android_swipe`, `android_type_text`, `android_press_button`,
-`android_launch_app`, `android_terminate_app`, `android_open_url`, `android_wait_for`, and `{"tool": "wait", "seconds": n}`
+`android_launch_app`, `android_terminate_app`, `android_open_url`, `android_wait_for`, `android_wait_for_device`, and `{"tool": "wait", "seconds": n}`
 (0 to 5). All parameters are checked first; if any is wrong, no step runs. Steps run in order and the batch stops at
 the first error or the first `android_tap_element` that taps nothing, naming the step. `then` applies once, after the
 last step (or where it stopped). `reuse_elements: true` lets `android_tap_element` reuse an element tree from the last
 10 seconds, only when the steps do not change the layout. `one_gesture: true`, for a batch made only of `android_tap`
 steps, taps the points one after another without waiting for the interface in between (nothing is checked meanwhile).
-If the MCP client cancels the call, the remaining steps do not run.
+If the MCP client cancels the call, the remaining steps do not run. The numbered line of each step, and where it
+stopped, are in the text and in `structuredContent.message`. A `field` on an `android_type_text` step is checked for that
+step; a mismatch stops the batch there.
 
 ```json
 {

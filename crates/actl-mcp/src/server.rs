@@ -91,6 +91,76 @@ impl ServerHandler for McpServer {
     }
 }
 
+/// Seconds a call adds to the time a `WaitForDevice` was given, for the daemon to answer in
+const WAIT_SLACK_SECS: u64 = 30;
+
+/// The operations a daemon older than the `field` check can't parse: typing guarded by `field`
+const GUARDED_OPS: [&str; 2] = ["type_text_into", "replace_text_in"];
+
+/// Whether `message` is a daemon refusing `req`, a guarded typing request, as an operation it doesn't know
+pub(crate) fn refused_as_unknown(req: &Request, message: &str) -> bool {
+    let op = match req {
+        Request::TypeTextInto { .. } => GUARDED_OPS[0],
+        Request::ReplaceTextIn { .. } => GUARDED_OPS[1],
+        Request::WaitForDevice { .. } => NEW_OPS[0],
+        Request::RecordStart { .. } => NEW_OPS[1],
+        Request::RecordStop { .. } => NEW_OPS[2],
+        Request::SetPermission { .. } => NEW_OPS[3],
+        _ => return false,
+    };
+    message.contains("unknown variant") && message.contains(op)
+}
+
+/// The operations a daemon older than the wait, recording and permission tools can't parse
+const NEW_OPS: [&str; 4] = ["wait_for_device", "record_start", "record_stop", "set_permission"];
+
+/// What a request says when the running daemon is older than this binary and refused it as an unknown operation
+pub(crate) fn older_daemon_message_for(req: &Request) -> String {
+    if matches!(
+        req,
+        Request::WaitForDevice { .. }
+            | Request::RecordStart { .. }
+            | Request::RecordStop { .. }
+            | Request::SetPermission { .. }
+    ) {
+        return actl_l10n::tr!(
+            "正在运行的守护进程比这个程序旧,不认识这个工具,什么都没做;运行 android-control service restart 重启服务后再试",
+            "The running daemon is older than this binary and doesn't know this tool, so nothing was done; restart the service with android-control service restart and try again"
+        )
+        .into();
+    }
+    older_daemon_message()
+}
+
+/// What a guarded typing request says when the running daemon is older than this binary
+pub(crate) fn older_daemon_message() -> String {
+    actl_l10n::tr!(
+        "正在运行的守护进程比这个程序旧,不认识 field 检查,什么都没输;运行 android-control service restart 重启服务后再试",
+        "The running daemon is older than this binary and doesn't know the field check, so nothing was typed; restart the service with android-control service restart and try again"
+    )
+    .into()
+}
+
+/// What an action says when the daemon snapshot names no device. `state`: the snapshot's device state, when it has one
+/// (`absent`: nothing is plugged in; `needs_selection`: devices are there, none is chosen)
+pub(crate) fn no_device_message(state: Option<&str>) -> String {
+    match state {
+        Some("absent") => actl_l10n::tr!(
+            "手机未连接,操作未发出;检查数据线和 USB 调试,或用 android_list_devices 看看",
+            "No phone is connected; nothing was sent. Check the cable and USB debugging, or look with android_list_devices"
+        ),
+        Some("needs_selection") => actl_l10n::tr!(
+            "还没有选定手机,操作未发出;用 android_list_devices 查看,再用 android_select_device 选一台",
+            "No phone is selected; nothing was sent. See android_list_devices, then choose one with android_select_device"
+        ),
+        _ => actl_l10n::tr!(
+            "没有已连接或已选定的手机,操作未发出;检查数据线,或用 android_list_devices 看看",
+            "No phone is connected or selected; nothing was sent. Check the cable, or look with android_list_devices"
+        ),
+    }
+    .into()
+}
+
 impl McpServer {
     /// [`ServerHandler::call_tool`] for a task's agent
     async fn call_tool_in_task(
@@ -188,6 +258,10 @@ impl McpServer {
             delivery: resp.delivery(&req),
             stage: resp.failure_stage(),
             field: resp.field_readback(&req),
+            target: match &resp {
+                Response::Text { outcome: Some(o), .. } => o.target.clone(),
+                _ => None,
+            },
             serial: serial.as_deref(),
         });
         if matches!(req, Request::ScrollCollect(_)) {
@@ -200,9 +274,9 @@ impl McpServer {
             }
             (Response::Text { text, outcome, .. }, input) if req.is_device_action() => {
                 // 结果里已经说了有弹窗（启动 App 被挡）就不再查
-                let check = wants_alert_check(&req) && !outcome.is_some_and(|o| o.alert_reported);
+                let check = wants_alert_check(&req) && !outcome.as_ref().is_some_and(|o| o.alert_reported);
                 // 按名字没点到东西：界面没动过，不用等它稳定，直接给界面（按名字点击刚读过的树）
-                let settle = !tap_missed(outcome);
+                let settle = !tap_missed(outcome.as_ref());
                 self.finish(text, false, then, check, settle, input).await
             }
             (resp, _) => to_result(resp),
@@ -210,7 +284,7 @@ impl McpServer {
         .into())
     }
 
-    async fn call(&self, req: &Request) -> Response {
+    pub(crate) async fn call(&self, req: &Request) -> Response {
         self.call_on(req, None).await
     }
 
@@ -218,10 +292,22 @@ impl McpServer {
     async fn call_on(&self, req: &Request, expect_serial: Option<&str>) -> Response {
         // 守护进程正忙（例如在自动解锁）时会排队；最多等 150 秒，免得 agent 一直挂着。An install uploads the package and
         // can take several minutes on its own
-        let wait = if matches!(req, Request::InstallApp { .. }) { 660 } else { 150 };
+        // Copying a recording is as long; a wait for the phone lasts as long as it was asked to, and a little more
+        let wait = match req {
+            Request::InstallApp { .. } | Request::RecordStop { .. } => 660,
+            Request::WaitForDevice { timeout_ms } => timeout_ms / 1000 + WAIT_SLACK_SECS,
+            _ => 150,
+        };
         // in a task the daemon holds calls while the user has paused or taken over, as long as that takes
         let wait = (!protocol::in_task()).then(|| Duration::from_secs(wait));
-        protocol::exchange_on(&self.socket, req, wait, expect_serial, None, None).await.unwrap_or_else(|e| {
+        let answer = protocol::exchange_on(&self.socket, req, wait, expect_serial, None, None).await;
+        if let Ok(Response::Error { message, .. }) = &answer
+            && refused_as_unknown(req, message)
+        {
+            return Response::error(older_daemon_message_for(req))
+                .with_failure(Delivery::NotSent, FailureStage::Preflight);
+        }
+        answer.unwrap_or_else(|e| {
             let reason = e.source;
             let message = if e.failure.stage == FailureStage::Connect {
                 actl_l10n::trf!(
@@ -251,6 +337,9 @@ impl McpServer {
         let mut elements = None;
         let mut readback = json!({"settle": "not_requested", "screen": "not_requested"});
         let mut image = None;
+        // where the element listing sits in `text`: the structured content carries the elements, so `message` leaves
+        // the listing out
+        let mut listing = None;
         if opts.then == Then::None {
             if alert_check {
                 match self.call_on(&Request::AlertCheck, expect_serial).await {
@@ -283,16 +372,22 @@ impl McpServer {
                 }
             }
             let read = match opts.then {
-                Then::Elements(filter) => {
-                    Request::ListElements { filter, limit: THEN_LIMIT, max_age_ms: THEN_SETTLE_MS, keep_locked: false }
-                }
+                Then::Elements(filter) => Request::ListElements {
+                    filter,
+                    limit: THEN_LIMIT,
+                    max_age_ms: THEN_SETTLE_MS,
+                    keep_locked: false,
+                    full_text: false,
+                },
                 Then::Screenshot(region) => Request::Screenshot { region },
                 Then::None => unreachable!(),
             };
             let screen = match self.call_on(&read, expect_serial).await {
                 Response::Text { text: t, data, .. } if matches!(read, Request::ListElements { .. }) => {
-                    elements = data;
+                    let start = text.len();
                     text += &actl_l10n::trf!("\n--- 操作后的界面 ---\n{t}", "\n--- Screen after the action ---\n{t}");
+                    listing = matches!(data, Some(protocol::Data::Elements { .. })).then_some(start..text.len());
+                    elements = data;
                     "ok"
                 }
                 Response::Image { jpeg_base64, caption, geometry } if matches!(read, Request::Screenshot { .. }) => {
@@ -317,6 +412,10 @@ impl McpServer {
                 "\nRead the screen separately before repeating any input."
             );
         }
+        let message = match listing {
+            Some(span) => format!("{}{}", &text[..span.start], &text[span.end..]),
+            None => text.clone(),
+        };
         let mut blocks = vec![ContentBlock::text(text)];
         let mut image_geometry = None;
         if let Some((jpeg, caption, geometry)) = image {
@@ -337,21 +436,26 @@ impl McpServer {
             if let Some(field) = input.field {
                 data["readback"]["field"] = field.into();
             }
+            if let Some(t) = &input.target {
+                data["readback"]["target"] = json!({"kind": t.kind, "label": t.label, "id": t.id});
+            }
             if let Some(stage) = input.stage.or_else(|| (read_failed && !failed).then_some(FailureStage::Readback)) {
                 data["stage"] = json!(stage);
             }
         }
-        result
+        with_message(result, &message)
     }
 
     /// The cached daemon snapshot includes device.serial on older daemons as well.
     async fn controlled_serial(&self) -> Result<String, (String, FailureStage)> {
+        let mut state = None;
         match self.call(&Request::Daemon).await {
             Response::Text { text, .. } => {
-                if let Ok(snapshot) = serde_json::from_str::<Value>(&text)
-                    && let Some(id) = snapshot["device"]["serial"].as_str().filter(|id| !id.is_empty())
-                {
-                    return Ok(id.to_owned());
+                if let Ok(snapshot) = serde_json::from_str::<Value>(&text) {
+                    if let Some(id) = snapshot["device"]["serial"].as_str().filter(|id| !id.is_empty()) {
+                        return Ok(id.to_owned());
+                    }
+                    state = snapshot["state"]["state"].as_str().map(str::to_owned);
                 }
             }
             Response::Error { message, failure, .. } => {
@@ -359,14 +463,7 @@ impl McpServer {
             }
             Response::Image { .. } => {}
         }
-        Err((
-            actl_l10n::tr!(
-                "无法确定当前控制的设备，操作未执行",
-                "Cannot identify the controlled device; action not sent"
-            )
-            .into(),
-            FailureStage::Preflight,
-        ))
+        Err((no_device_message(state.as_deref()), FailureStage::Preflight))
     }
 
     /// 按顺序执行；某一步出错就停，说明是第几步、后面几步没执行。出错时也按 then 附上当前界面，方便看停在哪
@@ -390,7 +487,9 @@ impl McpServer {
                 }
                 Step::Request { tool, req } => match self.call_on(&req, serial.as_deref()).await {
                     // 按名字没点到（toolkit 兼容：单独调用时是普通结果）在批量里要停下：后面的步骤都建立在它点中的前提上
-                    Response::Text { text, outcome, .. } if tool == "android_tap_element" && tap_missed(outcome) => {
+                    Response::Text { text, outcome, .. }
+                        if tool == "android_tap_element" && tap_missed(outcome.as_ref()) =>
+                    {
                         lines.push(format!("{n}. {tool} → {text}"));
                         if n < total {
                             lines.push(actl_l10n::trf!(
@@ -402,7 +501,7 @@ impl McpServer {
                         return self.finish(lines.join("\n"), true, then, false, true, None).await;
                     }
                     Response::Text { text, outcome, .. } => {
-                        check = wants_alert_check(&req) && !outcome.is_some_and(|o| o.alert_reported);
+                        check = wants_alert_check(&req) && !outcome.as_ref().is_some_and(|o| o.alert_reported);
                         lines.push(format!("{n}. {tool} → {text}"));
                     }
                     Response::Image { caption, .. } => lines.push(format!("{n}. {tool} → {caption}")),

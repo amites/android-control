@@ -27,7 +27,7 @@ use crate::imaging::{self, fmt_g};
 use crate::machine::DeviceState;
 use crate::notify::Event;
 use crate::protocol::{Delivery, FailureStage};
-use crate::protocol::{ElementData, StatusData};
+use crate::protocol::{ElementData, FieldTarget, Outcome, StatusData};
 use crate::protocol::{Response, TouchPhase};
 use observe::*;
 pub(crate) use observe::{Repeats, Seen};
@@ -1396,12 +1396,12 @@ mod tests {
                 assert!(d.ensure_unlocked(&mut g).await.is_ok(), "looking is never refused");
                 // the tools themselves: refused before anything reaches the phone
                 if !text_ok {
-                    let mut verified = None;
-                    let e = d.type_text(&mut g, "1234", true, &mut verified).await.unwrap_err();
+                    let mut outcome = Default::default();
+                    let e = d.type_text(&mut g, "1234", true, None, &mut outcome).await.unwrap_err();
                     let r = e.response();
                     let tap = crate::protocol::Request::TypeText { text: "1234".into(), submit: true };
                     assert_eq!(r.delivery(&tap), Delivery::NotSent, "{r:?}");
-                    assert!(d.replace_text(&mut g, "1234", true).await.is_err());
+                    assert!(d.replace_text(&mut g, "1234", true, None, &mut outcome).await.is_err());
                     assert!(d.press_button(&mut g, "enter", false).await.is_err());
                 }
                 if !tap_ok {
@@ -1473,7 +1473,9 @@ mod tests {
         let f = fake::start(odd_phone(OddScreen::App, "Awake", Default::default())).await;
         let mut g = d.inner.lock().await;
         let (text, _) =
-            actl_device::adb::with_server(f.addr, d.list_elements(&mut g, "", 50, Duration::ZERO, true)).await.unwrap();
+            actl_device::adb::with_server(f.addr, d.list_elements(&mut g, "", 50, Duration::ZERO, true, false))
+                .await
+                .unwrap();
         assert!(text.contains("Go"), "{text}");
         assert!(inputs(&f).is_empty());
         let locked = fake::start(|req| match req {
@@ -1482,7 +1484,9 @@ mod tests {
             _ => fake::shell("", 0),
         })
         .await;
-        let r = actl_device::adb::with_server(locked.addr, d.list_elements(&mut g, "", 50, Duration::ZERO, true)).await;
+        let r =
+            actl_device::adb::with_server(locked.addr, d.list_elements(&mut g, "", 50, Duration::ZERO, true, false))
+                .await;
         assert!(r.is_err());
         drop(g);
         std::fs::remove_dir_all(dir).unwrap();
