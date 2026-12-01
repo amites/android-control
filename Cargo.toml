@@ -58,7 +58,7 @@ uuid = { version = "=1.29.3", features = ["v4"] }
 libc = "=0.2.191"
 sha2 = "=0.11.2"
 # actl-device: Chrome DevTools over an adb stream (`client_async`, no TLS, no connect helper)
-tokio-tungstenite = { version = "=0.27.0", default-features = false, features = ["handshake"] }
+tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink"] }
 
 actl-ui = { path = "crates/actl-ui" }
