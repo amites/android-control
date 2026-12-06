@@ -24,7 +24,7 @@ homepage = ""
 [workspace.dependencies]
 # transport-streamable-http-server: the viewer's /mcp (MCP over HTTP)
 rmcp = { version = "=3.12.0", features = ["server", "transport-io", "transport-streamable-http-server"] }
-http = "=1.5.0"
+http = "=1.6.0"
 http-body-util = "=0.1.5"
 # the viewer's HTTP/1.1 server (already in the tree through reqwest and rmcp)
 hyper = { version = "=1.13.0", default-features = false, features = ["server", "http1"] }
@@ -36,7 +36,7 @@ tokio = { version = "=1.54.1", features = ["full"] }
 # rustls-no-provider: aws-lc-rs (C code, slow to build, large) is not compiled in; ring is installed as the default
 # provider explicitly at the entry points
 reqwest = { version = "=0.13.5", default-features = false, features = ["form", "rustls-no-provider"] }
-rustls = { version = "=0.23.46", default-features = false, features = ["ring"] }
+rustls = { version = "=0.23.47", default-features = false, features = ["ring"] }
 # The viewer's HTTPS (viewer --lan): both are in the tree already (through reqwest), likewise ring only
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring"] }
 rcgen = { version = "=0.14.10", default-features = false, features = ["ring", "pem"] }
@@ -53,10 +53,10 @@ tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", features = ["env-filter"] }
 base64 = "=0.23.1"
 anyhow = "=1.0.105"
-plist = "=1.10.4"
+plist = "=1.10.5"
 uuid = { version = "=1.29.3", features = ["v4"] }
 libc = "=0.2.191"
-sha2 = "=0.11.2"
+sha2 = "=0.11.3"
 # actl-device: Chrome DevTools over an adb stream (`client_async`, no TLS, no connect helper)
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink"] }
