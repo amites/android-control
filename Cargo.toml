@@ -32,7 +32,7 @@ hyper-util = { version = "=0.1.21", default-features = false, features = ["tokio
 http-body = "=1.1.0"
 tokio-util = { version = "=0.7.20", default-features = false }
 bytes = "=1.12.2"
-tokio = { version = "=1.54.1", features = ["full"] }
+tokio = { version = "=1.54.2", features = ["full"] }
 # rustls-no-provider: aws-lc-rs (C code, slow to build, large) is not compiled in; ring is installed as the default
 # provider explicitly at the entry points
 reqwest = { version = "=0.13.5", default-features = false, features = ["form", "rustls-no-provider"] }
